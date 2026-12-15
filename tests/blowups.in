@@ -1,0 +1,13 @@
+% Blow up the fixed points abc, abd, ade, def of P^3 successively, adding d, e, f, g.
+% For D = -Da-Db-Dc-Dg the induced complex is a triangle boundary and an isolated g.
+% The degree-zero character contributes one each to H^1 and H^2.
+vertex a = (1, 0, 0) | GLSM: (1, -1, -2, -4, -7);
+vertex b = (0, 1, 0) | GLSM: (1, -1, -2, -3, -6);
+vertex c = (0, 0, 1) | GLSM: (1, -1, -1, -2, -4);
+vertex z = (-1, -1, -1) | GLSM: (1, 0, 0, 0, 0);
+vertex d = (1, 1, 1) | GLSM: (0, 1, 0, 0, 0);
+vertex e = (2, 2, 1) | GLSM: (0, 0, 1, 0, 0);
+vertex f = (4, 3, 2) | GLSM: (0, 0, 0, 1, 0);
+vertex g = (7, 6, 4) | GLSM: (0, 0, 0, 0, 1);
+srideal [a*g, b*f, b*g, c*e, c*f, c*g, z*d, z*e, z*f, z*g, a*b*c, a*b*d, a*d*e, d*e*f];
+ambientcohom O(-3, 3, 5, 9, 16);

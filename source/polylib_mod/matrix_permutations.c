@@ -220,6 +220,7 @@ unsigned int * find_a_permutation(Matrix * Eqs, unsigned int nb_parms) {
   /* 1- find a set of variables to eliminate */
   if ((combination = eliminable_vars(Eqs, 1, nb_vars)) == 0) {
     /* if it is impossible to eliminate enough variables, return error code */
+    free(permutation);
     return NULL;
   }
 

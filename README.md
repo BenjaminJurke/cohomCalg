@@ -24,6 +24,7 @@ A full documentation and several example input files are included in the cohomCa
 
 # Changelog
 
+* **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits.
 * **v0.32** (December 26, 2017): Replaced TinyThread++ by C++11 std::thread, Intel C++ 18.0 Windows binaries.
 * **v0.31d** (January 16, 2017): Several minor updates and corrections.
 * **v0.31c** (January 14, 2017): Minor update due to GCC 6.2 compatibility issues, recompiled Windows binaries.

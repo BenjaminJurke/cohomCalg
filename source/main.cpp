@@ -32,7 +32,7 @@ using namespace std;
 
 
 #define APP_NAME      "cohomCalg"
-#define APP_VERSION   "0.32"
+#define APP_VERSION   "0.33"
 #define APP_AUTHOR    "author: Benjamin Jurke (mail@benjaminjurke.com)" << std::endl << "    Based on the algorithm detailed in arXiv:1003.5217"
 #define APP_PLATFORM  APP_TARGET_OS << " " << APP_ARCH
 
@@ -183,7 +183,6 @@ int    CCmdLineArguments::iVerboseLevel = 0;
 bool   CCmdLineArguments::bShowTiming = false;
 bool   CCmdLineArguments::bShowBits = false;
 bool   CCmdLineArguments::bCheckSerre = false;
-bool   CCmdLineArguments::bMonomReduction = true;
 bool   CCmdLineArguments::bUseMonomFile = true;
 bool   CCmdLineArguments::bIntegratedRun = false;
 string CCmdLineArguments::strAppendInput;
@@ -203,7 +202,6 @@ void CCmdLineArguments::Clear()
     iVerboseLevel = 0;
     bShowTiming = false;
     bCheckSerre = false;
-    bMonomReduction = true;
     bUseMonomFile = true;
     strAppendInput.clear();
     bMathematicaOutput = false;
@@ -221,8 +219,7 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("                  input data, i.e. like appended content of the input file.");
     CONSOLE_MSG_OUT("  --nomonomfile   Prohibits usage and generation of monomial file.");
     CONSOLE_MSG_OUT("  --checkserre    Computes the Serre dual cohomology for comparison.");
-    CONSOLE_MSG_OUT("  --noreduction   Deactivates the Serre self-duality reduction for ambiguous");
-    CONSOLE_MSG_OUT("                  monomials (may increase computation time dramatically!)");
+    CONSOLE_MSG_OUT("  --noreduction   Accepted for compatibility. Secondary degrees are now exact.");
     CONSOLE_MSG_OUT("  --hideinput     Does not print the input data read from the input file.");
     CONSOLE_MSG_OUT("  --showtime      Shows timing stats even for application runs < 1 second.");
     CONSOLE_MSG_OUT("  --showbits      Prints the internally used bitmasks for debug output.");
@@ -296,7 +293,7 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
             if (strCurArg.compare("--showbits") == 0)    { bShowBits = true; continue; }
             if (strCurArg.compare("--showtime") == 0)    { bShowTiming = true; continue; }
             if (strCurArg.compare("--checkserre") == 0)  { bCheckSerre = true; continue; }
-            if (strCurArg.compare("--noreduction") == 0) { bMonomReduction = false; continue; }
+            if (strCurArg.compare("--noreduction") == 0) continue; // retained for older callers
             if (strCurArg.compare("--nomonomfile") == 0) { bUseMonomFile = false; continue; }
             if (strCurArg.compare("--mathematica") == 0) { bMathematicaOutput = true; continue; }
 			if (strCurArg.compare(0, 11, "--maxverts=") == 0) { // Read 
@@ -311,7 +308,7 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
 				string tmp = argv[i];
 				tmp.erase(0, 12);
 				int maxsrgens = atoi(tmp.c_str());
-				if ((maxsrgens < 1) || (maxsrgens > HARD_MAX_VERTICES)) { ERR_OUT("Invalid value '" << maxsrgens << "' in --maxsrgens option, must be 1.." << HARD_MAX_SRGENS); return false; }
+				if ((maxsrgens < 1) || (maxsrgens > HARD_MAX_SRGENS)) { ERR_OUT("Invalid value '" << maxsrgens << "' in --maxsrgens option, must be 1.." << HARD_MAX_SRGENS); return false; }
 				bMaxSRgens = true; iMaxSRgens = maxsrgens; 
 				continue; 
 			}
@@ -533,7 +530,7 @@ typedef struct
 			MSG_OUT("   - Eliminating trivial sequences...");
 
         ts.t20SeqExactnessStart = clock();
-        if (!seccohom.Compute2ndCohomFromTrivialSequences())
+        if (!seccohom.Compute2ndCohomFromTrivialSequences(id))
 		{
 			if (CCmdLineArguments::GetVerboseLevel() < -5)
 				MSG_OUT_NOENDL("{False,\"Could not compute secondary cohomology of trivial sequences\"}");
@@ -570,42 +567,11 @@ typedef struct
     }
     else
     {
-        CONSOLE_MSG_OUT("Using monomial file '" << strMonomialFileName << "'. Delete or rename this file");
-        CONSOLE_MSG_OUT("if you don't want to use it, or use '--nomonomfile' option.");
-        CONSOLE_MSG_OUT("WARNING: Do not change the vertices (order) or Stanley-Reisner ideal in the");
-        CONSOLE_MSG_OUT("input file without deleting the monomial file - otherwise crashes!");
+        CONSOLE_MSG_OUT("Using monomial file '" << strMonomialFileName << "'.");
         CONSOLE_MSG_OUT("");
     }
 
-    // STEP 7: Resolve the ambiguous monomials via the "unique complement dualization" technique (unless turned off)
-    if (CCmdLineArguments::GetMonomReduction())
-    {
-        if (CCmdLineArguments::GetVerboseLevel() >= 2)
-        {
-            MSG_OUT("Verbose Level 2: Preliminary list of contributing monomials with factors (pre-Serre-reduction):");
-            MSG_OUT("-----------------------------------------------------------------------------------------------");
-            seccohom.GetMonomialsList().PrintMonomialList(id, true, false, false);
-            MSG_OUT("");
-            MSG_OUT("");
-        }
-
-        if (!seccohom.Perform2ndCohomSerreReduction(id))
-		{
-			if (CCmdLineArguments::GetVerboseLevel() < -5)
-				MSG_OUT_NOENDL("{False,\"Could not perform Serre duality reduction of contributions\"}");
-            return 1;
-		}
-		if (CCmdLineArguments::GetVerboseLevel() >= -5)
-		{
-			MSG_OUT("");
-			MSG_OUT("");
-		}
-    }
-    else
-    {
-        CONSOLE_MSG_OUT("Serre self-duality reduction for ambiguous monomials deactivated.");
-    }
-
+    // STEP 7: Report the exact contributions.
     if (CCmdLineArguments::GetVerboseLevel() >= 2)
     {
         MSG_OUT("Verbose Level 2: Final list of contributing monomials with factors:");

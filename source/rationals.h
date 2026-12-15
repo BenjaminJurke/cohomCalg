@@ -50,7 +50,7 @@ class CCohomology
   private:
     // The output data
     std::vector<int32_t>                BundleGLSMch;     // determines divisor D of line bundle O(D)
-    std::vector<std::vector<uint32_t> > CohomologyDims;   // contains (candidate) dimensions of H^i(X;O(D))
+    std::vector<uint64_t>               CohomologyDims;   // dimensions of H^i(X;O(D))
 	std::vector<std::string>            ContributingDenoms; // contains a vector of contributing denominator monomials
 
     CMonomialsList monoms;                  // contains all monomials and their contributions to the results
@@ -58,19 +58,14 @@ class CCohomology
   public:
     // Output functions
     static std::string GetCohomologyGroupString(const std::vector<int32_t> &BundleGLSMcharges);
-    static std::string GetGroupDimensionsString(const std::vector<uint32_t> &CohomologyDimensions);
-	static std::string GetGroupDimensionsStringNoPadding(const std::vector<uint32_t> &CohomologyDimensions);
-    static std::string GetCohomologyString(const std::vector<int32_t> &BundleGLSMcharges, const std::vector<uint32_t> &CohomologyDimensions);
+    static std::string GetGroupDimensionsString(const std::vector<uint64_t> &CohomologyDimensions);
+	static std::string GetGroupDimensionsStringNoPadding(const std::vector<uint64_t> &CohomologyDimensions);
     std::string GetCohomologyString() const;
 
     void PrintFullCohomologyMonomialMap(const CInternalData &id, bool ShortList) const;
     static void PrintCohomologies(const std::vector<CCohomology> &cohomologies);
 	static void SummarizeCohomologies(const std::vector<CCohomology> &cohomologies);
     static void GetMathematicaCohomologiesList(const std::vector<CCohomology> &cohomologies, std::string &out);
-
-	// Data retrieval
-    inline bool IsAmbiguous() const     { return (CohomologyDims.size() != 1); };
-    inline bool IsNotDetermined() const { return (CohomologyDims.size() < 1); };
 };
 
 
@@ -82,10 +77,10 @@ class CRationals
 
   private:
     static void PrintPolyLibConstraintMatrix(const CInternalData &id, void *m);
-    static bool CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint32_t &out);
+    static bool CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out);
 
-    static bool ComputeCohomology(const CInternalData &id, CMonomialsList &ml, const i32vec64 &TargetDivisor, std::vector<uint32_t> &out_cohomology, std::vector<std::string> &out_contribcohoms);
-    static bool ComputeCohomologyAndSerreDual(const CInternalData &id, CMonomialsList &ml, const i32vec64 &TargetDivisor, std::vector<uint32_t> &out_cohomology, std::vector<std::string> &out_contribcohoms);
+    static bool ComputeCohomology(const CInternalData &id, CCohomology &result,
+                                  const i32vec64 &divisor, bool dual);
 
   public:
     static bool ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, std::vector<CCohomology> &out_cohomologies);

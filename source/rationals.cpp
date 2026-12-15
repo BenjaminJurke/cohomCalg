@@ -19,6 +19,7 @@
 
 #include <iostream>
 #include <sstream>
+#include <iomanip>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -58,69 +59,33 @@ string CCohomology::GetCohomologyGroupString(const vector<int32_t> &BundleGLSMch
     return strLine;
 }
 
-string CCohomology::GetGroupDimensionsString(const std::vector<uint32_t> &CohomologyDimensions)
+string CCohomology::GetGroupDimensionsString(const vector<uint64_t> &dimensions)
 {
-    /* This static output function produces the string "( 3, 2, 4, 5, 2)" of the cohomology 
-       group dimensions. */
-
-    char buf[32];
-    string strLine = "(";
-    for (size_t i=0; i<CohomologyDimensions.size(); i++)
+    ostringstream out;
+    out << "(";
+    for (size_t i = 0; i < dimensions.size(); ++i)
     {
-        if (i > 0)
-            safe_sprintf(buf, sizeof(buf), ",%4d", (int) CohomologyDimensions[i]);
-        else
-            safe_sprintf(buf, sizeof(buf), "%4d", (int) CohomologyDimensions[i]);
-        strLine += buf;
+        if (i) out << ",";
+        out << setw(4) << dimensions[i];
     }
-    strLine += " )";
-    return strLine;
+    out << " )";
+    return out.str();
 }
 
-string CCohomology::GetGroupDimensionsStringNoPadding(const std::vector<uint32_t> &CohomologyDimensions)
+string CCohomology::GetGroupDimensionsStringNoPadding(const vector<uint64_t> &dimensions)
 {
-    /* This static output function produces the string "3,2,4,5,2" of the cohomology 
-       group dimensions without any padding as a comma-seperated list. */
-
-    char buf[32];
-    string strLine = "";
-    for (size_t i=0; i<CohomologyDimensions.size(); i++)
+    ostringstream out;
+    for (size_t i = 0; i < dimensions.size(); ++i)
     {
-        if (i > 0)
-            safe_sprintf(buf, sizeof(buf), ",%d", (int) CohomologyDimensions[i]);
-        else
-            safe_sprintf(buf, sizeof(buf), "%d", (int) CohomologyDimensions[i]);
-        strLine += buf;
+        if (i) out << ",";
+        out << dimensions[i];
     }
-    return strLine;
-}
-
-string CCohomology::GetCohomologyString(const vector<int32_t> &BundleGLSMcharges, const vector<uint32_t> &CohomologyDimensions)
-{
-    /* This static output function naively connects the cohomology group string the 
-       cohomology group dimension string, yielding "H^i(A; O(2,3,2,4)) = (3,2,4,5,2)" */
-
-    return GetCohomologyGroupString(BundleGLSMcharges) + " = " + GetGroupDimensionsString(CohomologyDimensions);
+    return out.str();
 }
 
 string CCohomology::GetCohomologyString() const
 {
-    /* This member function checks if the number of possible cohomology group dimensions is
-       ambiguous or could not be determined at all and yields the appropiate output. */
-
-    if (IsAmbiguous())
-    {
-        if (IsNotDetermined())
-            return CCohomology::GetCohomologyGroupString(BundleGLSMch) + " could not be determined";
-        else
-        {
-            char buf[64];
-            safe_sprintf(buf, sizeof(buf), " has %d ambiguous solutions", (int) CohomologyDims.size());
-            return CCohomology::GetCohomologyGroupString(BundleGLSMch) + buf;
-        }
-    }
-    else
-        return CCohomology::GetCohomologyString(BundleGLSMch, CohomologyDims[0]);
+    return GetCohomologyGroupString(BundleGLSMch) + " = " + GetGroupDimensionsString(CohomologyDims);
 }
 
 
@@ -137,32 +102,11 @@ void CCohomology::PrintFullCohomologyMonomialMap(const CInternalData &id, bool S
 
 void CCohomology::PrintCohomologies(const vector<CCohomology> &cohomologies)
 {
-    /* This function outputs a list of all cohomology group dimensions supplied by the
-       argument vector. In case of ambiguous results, each possibility is listed. */
-
     MSG_OUT("Cohomology dimensions:");
     MSG_OUT("======================");
-
-    // Run through the entire argument vector
-    size_t nCohoms = cohomologies.size();
-    for (size_t k=0; k<nCohoms; k++)
+    for (const auto &cohom : cohomologies)
     {
-        MSG_OUT("    dim " << cohomologies[k].GetCohomologyString());
-        
-        // In case of ambiguous results, show all the possible candidate cohomology group dimensions
-        if (cohomologies[k].IsAmbiguous())
-        {
-            const string offset = "        candidate results are:   ";
-            string line;
-            for (size_t i=0; i<cohomologies[k].CohomologyDims.size(); i++)
-            {
-                if (i > 0)
-                    line = string(offset.length(), ' ');
-                else
-                    line.assign(offset);
-                MSG_OUT(line << " = " << GetGroupDimensionsString(cohomologies[k].CohomologyDims[i]));
-            }
-        }
+        MSG_OUT("    dim " << cohom.GetCohomologyString());
         MSG_OUT("");
     }
 }
@@ -170,44 +114,20 @@ void CCohomology::PrintCohomologies(const vector<CCohomology> &cohomologies)
 
 void CCohomology::SummarizeCohomologies(const vector<CCohomology> &cohomologies)
 {
-	/* This function outputs a list of lists of all cohomology group dimensions supplied by the
-	   argument vector. In case of ambiguous results an error message is places, i.e. it only treats
-	   non-ambiguous cohomology groups as "valid" output. */
-    
-	// Run through the entire argument vector
-    size_t nCohoms = cohomologies.size();
-	bool bAllRight = true;
-	string out = "";
-    for (size_t k=0; k<nCohoms; k++)
-	{
-		// Check if this cohomology is ambiguous
-        if (cohomologies[k].IsAmbiguous())
+    // Preserve the integrated format, with one {degree, factor * denominator}
+    // entry for each nonzero contribution of each denominator.
+    MSG_OUT_NOENDL("{True");
+    for (const auto &cohom : cohomologies)
+    {
+        MSG_OUT_NOENDL(",{{" << GetGroupDimensionsStringNoPadding(cohom.CohomologyDims) << "},{");
+        for (size_t i = 0; i < cohom.ContributingDenoms.size(); ++i)
         {
-			bAllRight = false;
-			break;
-		}
-
-		// Write a comma-seperated list of the dimensions
-		if (k>0)
-			out.append(",");
-		out.append("{{");
-		out.append(GetGroupDimensionsStringNoPadding(cohomologies[k].CohomologyDims[0]));
-		out.append("},{");
-		size_t nContribDemons = cohomologies[k].ContributingDenoms.size();
-		for (size_t r=0; r<nContribDemons; r++)
-		{
-			if (r > 0)
-				out.append(",");
-			out.append(cohomologies[k].ContributingDenoms[r]);
-		}
-		out.append("}}");
-	}
-
-	// Produce output
-	if (bAllRight)
-		MSG_OUT_NOENDL("{True," << out << "}");
-	else
-		MSG_OUT_NOENDL("{False,\"Ambiguous cohomologies\"");
+            if (i) MSG_OUT_NOENDL(",");
+            MSG_OUT_NOENDL(cohom.ContributingDenoms[i]);
+        }
+        MSG_OUT_NOENDL("}}");
+    }
+    MSG_OUT_NOENDL("}");
 }
 
 
@@ -245,24 +165,7 @@ void CCohomology::GetMathematicaCohomologiesList(const vector<CCohomology> &coho
             out += ",";
         out += "{";
 
-        if (cohomologies[k].IsAmbiguous())
-        {
-            if (cohomologies[k].IsNotDetermined())
-                out += "-1 (*not determined*)";
-            else
-                out += "-1 (*ambiguous*)";
-        }
-        else
-        {
-            for (size_t i=0; i<cohomologies[k].CohomologyDims[0].size(); i++)
-            {
-                if (i>0)
-                    out += ",";
-                safe_sprintf(buf, sizeof(buf), "%d", (int) cohomologies[k].CohomologyDims[0][i]);
-                out += buf;
-            }
-        }
-
+        out += GetGroupDimensionsStringNoPadding(cohomologies[k].CohomologyDims);
         out += "}";
     }
     out += "}";
@@ -382,7 +285,7 @@ struct CountRationalsData {
 	const CInternalData &id;
 	//const vector<InternalCoordData> &coords;
 	const i32vec64 &TargetDivisor;
-	uint32_t &out;
+	uint64_t &out;
 	uint64_t monomial;
 	//size_t numCoords;
 	//size_t numGLSMch;
@@ -392,7 +295,7 @@ struct CountRationalsData {
 	CountRationalsData(const CInternalData &init_InternalData,
 		uint64_t init_monomial,
 		const i32vec64 &init_TargetDivisor,
-		uint32_t &init_out,
+		uint64_t &init_out,
 		size_t init_numCoords,
 		size_t init_numGLSMch,
 		size_t init_worker_id) :
@@ -487,6 +390,7 @@ void CountRationalFunctionsWorker(void *p_dat)
     // Compute a polynomial approximation of the Ehrhart polynomial and evaluate
     Matrix *Validity_Lattice = 0;
     Enumeration *e = Ehrhart_Quick_Apx(P, C, &Validity_Lattice, 0);
+    if (Validity_Lattice) Matrix_Free(Validity_Lattice);
 
     // Now we need to retrieve the actually interesting data, which is at the moment completely
     // idiotically 'solved'. Why is there no function to simply extract the constant part of an e_value?
@@ -579,7 +483,7 @@ void CountRationalFunctionsWorker(void *p_dat)
     }
 
     // Store the computed value
-	crd->out = (uint32_t) val;
+	crd->out = (uint64_t) val;
 
 	crd->bReturn = true;
 }
@@ -591,7 +495,7 @@ std::vector< std::pair<thread *, void *> > CRationals::WorkersList;
 
 #ifdef USE_MULTITHREADED_MONOMIAL_COUNTING
 
-bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint32_t &out)
+bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
 {
 	CountRationalsData *crd = new CountRationalsData(id, monomial, TargetDivisor, out, id.GetInternalCoordData().size(), id.GetNumGLSMch(), WorkersList.size());
 	if (!crd)
@@ -620,7 +524,7 @@ bool CRationals::WaitForAllWorkersFinish()
 
 #else
 
-bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint32_t &out)
+bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
 {
 	CountRationalsData crd = CountRationalsData(id, monomial, TargetDivisor, out, id.GetInternalCoordData().size(), id.GetNumGLSMch(), 0);
 
@@ -636,363 +540,50 @@ bool CRationals::WaitForAllWorkersFinish()
 
 #endif
 
-void SplitAddToCohomVector(vector<ui32vec64> &inout, const vector<CohomContrib> &split, uint32_t rational, size_t dim)
+bool CRationals::ComputeCohomology(const CInternalData &id, CCohomology &result,
+                                   const i32vec64 &divisor, bool dual)
 {
-    /* This internal helper functions carries out the branching required for the ultimate attempt to
-       resolve the ambiguous contribution. It takes a vector of possible cohomology group dimensions and
-       a vector of fixes for a particular contribution. Then all those different candidates are applied to
-       all possibilities, which lets the list of all possibilities grow pretty fast. Currently, this is a
-       somewhat of a big problem, as it represents the only real "memory hole" in the entire program. */
-
-    size_t inoutlen = inout.size();
-    size_t splitlen = split.size();
-
-    ui32vec64 newcohom;
-    newcohom.Clear();
-
-    for (size_t i=0; i<inoutlen; i++)
+    // A denominator's lattice-point count is common to all its secondary
+    // groups. Keep the two sets of counts separate for --checkserre.
+    for (auto &entry : result.monoms.monomials)
     {
-        // Apply the 0th split afterwards to the original elements in inout,
-        for (size_t j=1; j<splitlen; j++)
+        uint64_t &count = dual ? entry.second.nRationalsDual : entry.second.nRationals;
+        if (!CountRationalFctns(id, entry.first, divisor, count)) return false;
+    }
+    if (!WaitForAllWorkersFinish()) return false;
+
+    vector<uint64_t> dimensions(id.GetDimension() + 1, 0);
+    for (const auto &entry : result.monoms.monomials)
+    {
+        const uint64_t count = dual ? entry.second.nRationalsDual : entry.second.nRationals;
+        if (!count) continue;
+        for (const auto &group : entry.second.groups)
         {
-            for (size_t k=0; k<=dim; k++)
-                newcohom.x[k] = inout[i].x[k];
-
-            newcohom.x[split[j].nGroup] += split[j].nFactor * rational;
-
-            inout.push_back(newcohom);
-        }
-
-        // Finally modify the original in vector
-        inout[i].x[split[0].nGroup] += split[0].nFactor * rational;
-    }
-}
-
-bool CRationals::ComputeCohomology(const CInternalData &id, CMonomialsList &ml, const i32vec64 &TargetDivisor, vector<uint32_t> &out_cohomology, vector<string> &out_contribcohoms)
-{
-    /* Now, this is the big fat mama of all functions. It takes the monomial list and the line bundle's divisor
-       charges as input and computes the corresponding dimensions of the cohomology. Now, we have to keep in mind
-       that there still may be ambiguous contributions left over. First we simple count the number of rational
-       functions for all those ambiguous cases. If all goes well, none of these troublesome monomials actually
-       contributes for real - we can then compute the uniquely determined contributions and are all done. This is
-       the nice case. The second attempt is to compute the ambiguous contributions for the Serre-dual divisor and
-       hope that all of these are actually zero - then we can simply take the dimensions from the Serre-dual and
-       are done. In the worst case, neither the "normal" nor "Serre-dual" ambiguities vanish all at the same time.
-       Then we have to take the ugly branch approach, where we compute the set of ALL possible cohomology group
-       configurations both for the "normal" and Serre-dual case and check if there are compatible pairs. This may
-       ultimately lead to the ambiguous or undeterminant cases. Luckily, this does not happen very often.... */
-
-    size_t dim = id.GetDimension();
-
-    out_cohomology.clear();
-    out_cohomology.resize(dim+1);
-	out_contribcohoms.clear();
-
-    // Now compute the ambiguous contributions - if any is non-zero we have to take more involved steps
-    bool bIsUnique = true;
-    for (map<uint64_t, AmbiguousContribData>::iterator it = ml.ambiguous_monoms.begin(); it != ml.ambiguous_monoms.end(); it++)
-        if (!CountRationalFctns(id, it->first, TargetDivisor, it->second.nRationals)) return false;
-	if (!WaitForAllWorkersFinish())	return false;
-
-    for (map<uint64_t, AmbiguousContribData>::iterator it = ml.ambiguous_monoms.begin(); it != ml.ambiguous_monoms.end(); it++)
-    {
-        if (it->second.nRationals != 0)
-            bIsUnique = false;
-    }
-
-    if (bIsUnique)
-    {
-        // So, there a no contributing non-ambiguous factors - Whohoo!
-        // Then compute the unique ones and output
-        for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-            if (!CountRationalFctns(id, it->first, TargetDivisor, it->second.nRationals)) return false;
-		if (!WaitForAllWorkersFinish()) return false;
-
-        for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-		{
-            out_cohomology[it->second.Cohom.nGroup] += it->second.Cohom.nFactor * it->second.nRationals;
-			if (it->second.nRationals != 0)
-			{
-				char buf[32];
-				string tmp = "{";
-				safe_sprintf(buf, sizeof(buf), "%d,", it->second.Cohom.nGroup);
-				tmp += buf;
-				safe_sprintf(buf, sizeof(buf), "%d*", it->second.Cohom.nFactor);
-				tmp += buf;
-				tmp += id.Int64ToCoordProduct(it->first);
-				tmp += "}";
-				out_contribcohoms.push_back(tmp);
-			}
-		}
-
-        return true;
-    }
-
-    /////////////////////////////////////////////////////////
-
-    // If we have a non-unique situation, compute the rationals for the Serre dual target divisor
-    i32vec64 vDualCharges;
-    id.GetCanonicalDivisor(vDualCharges);
-    size_t numGLSMch = id.GetNumGLSMch();
-    for (size_t i=0; i<numGLSMch; i++)
-        vDualCharges.x[i] -= TargetDivisor.x[i];
-
-    for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-		if (!CountRationalFctns(id, it->first, vDualCharges, it->second.nRationalsDual)) return false;
-	if (!WaitForAllWorkersFinish()) return false;
-
-    bool bDualIsUnique = true;
-    for (map<uint64_t, AmbiguousContribData>::iterator it = ml.ambiguous_monoms.begin(); it != ml.ambiguous_monoms.end(); it++)
-		if (!CountRationalFctns(id, it->first, vDualCharges, it->second.nRationalsDual)) return false;
-	if (!WaitForAllWorkersFinish())	return false;
-
-    for (map<uint64_t, AmbiguousContribData>::iterator it = ml.ambiguous_monoms.begin(); it != ml.ambiguous_monoms.end(); it++)
-    {
-        if (it->second.nRationalsDual != 0)
-            bDualIsUnique = false;
-    }
-
-    if (bDualIsUnique)
-    {
-        // So, there a no contributing non-ambiguous factors in the Serre dual - (little Whohoo!)
-        // Compute the unique cases of the Serre-dual, and translate to the "normal" case for output
-        for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-		{
-            out_cohomology[dim-it->second.Cohom.nGroup] += it->second.Cohom.nFactor * it->second.nRationalsDual;
-			if (it->second.nRationalsDual != 0)
-			{
-				char buf[32];
-				safe_sprintf(buf, sizeof(buf), "%d*", it->second.Cohom.nFactor);
-				string tmp = buf;
-				tmp += id.Int64ToCoordProduct(it->first);
-				out_contribcohoms.push_back(tmp);
-			}
-		}
-
-        return true;
-    }
-
-    /////////////////////////////////////////////////////////
-
-    // At this point, it'll get complicated - BOTH the "normal" and "dual" cases are NOT unique...
-    // First compute the needed unique normal rationals (those are still left open, when we reach here)
-    for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-		if (!CountRationalFctns(id, it->first, TargetDivisor, it->second.nRationals)) return false;
-	if (!WaitForAllWorkersFinish()) return false;
-
-    // Now everything is computed (unique/ambiguous contribution for the "normal" and Serre-dual), so we have to
-    // figure out how it all fits together.
-    // The basic idea is to compute ALL potential output cohomologies, which arise from the ambiguos contributions
-    // both on the "normal" and "dual" side and then consider the "intersection" of those cohomologies. Yes, this is
-    // very ugly, but at the moment, it seems to be the best we can do...
-
-    // Compute the unique part of all cohomologies, this is basically the starting point for our "ambiguity branching".
-    // For speedup, we now use fixed width array of integers... it's somewhat memory wasteful, but considerably faster
-    ui32vec64 cohom_dummy, dualcohom_dummy;
-    cohom_dummy.Clear();
-    dualcohom_dummy.Clear();
-    for (map<uint64_t, UniqueContribData>::iterator it = ml.unique_monoms.begin(); it != ml.unique_monoms.end(); it++)
-    {
-        cohom_dummy.x[it->second.Cohom.nGroup] += it->second.Cohom.nFactor * it->second.nRationals;
-        dualcohom_dummy.x[it->second.Cohom.nGroup] += it->second.Cohom.nFactor * it->second.nRationalsDual;
-    }
-    vector<ui32vec64> cohoms(1, cohom_dummy);
-    vector<ui32vec64> dualcohoms(1, dualcohom_dummy);
-
-    // Now loop through the ambiguous part and branch to all possibilities
-    // ##############################################
-    // ### THIS IS EXTREMELY MEMORY EXPENSIVE!!!! ###  ...and a potential memory hole! IMPROVE!
-    // ##############################################
-    for (map<uint64_t, AmbiguousContribData>::iterator it = ml.ambiguous_monoms.begin(); it != ml.ambiguous_monoms.end(); it++)
-    {
-        size_t curCohomsSize = cohoms.size();
-        size_t curDualCohomsSize = dualcohoms.size();
-        
-        // We put the actual branching and check for the looming std::bad_alloc exception, which comes up when we run
-        // out of memory. Least we can do in this case is to provide some output of how far we got, but unfortunately,
-        // this ends our business...
-        try
-        {
-            if (it->second.nRationals != 0)
-			{
-                SplitAddToCohomVector(cohoms, it->second.vCohoms, it->second.nRationals, dim);
-
-				// Is this safe? ######################
-				//char buf[32];
-				//safe_sprintf(buf, "%ud*", it->second.Cohom.nFactor);
-				string tmp = "(*Ambiguous*)";
-				tmp += id.Int64ToCoordProduct(it->first);
-				out_contribcohoms.push_back(tmp);
-			}
-
-            curCohomsSize = cohoms.size();
-
-            if (it->second.nRationalsDual != 0)
-                SplitAddToCohomVector(dualcohoms, it->second.vCohoms, it->second.nRationalsDual, dim);
-        }
-        catch(std::bad_alloc &er)
-        {
-            ERR_OUT("RUNTIME: " << er.what());
-            ERR_OUT_PLAIN("Due to the ambiguity branching there are at least " << curCohomsSize << " \"normal\" cohomologies");
-            ERR_OUT_PLAIN("and " << curDualCohomsSize << " Serre-dual cohomologies, consuming " << BytesToReadableSize((curCohomsSize + curDualCohomsSize) * sizeof(ui32vec64)) << " memory.");
-            ERR_OUT_PLAIN("");
-            if (sizeof(void *) < 8)
+            uint64_t &total = dimensions[group.nGroup];
+            if (group.nFactor > (UINT64_MAX - total) / count)
             {
-                ERR_OUT_PLAIN("You could try the same computation again using the 64-bit version of the program.");
-                ERR_OUT_PLAIN("");
+                ERR_OUT("Cohomology dimension exceeds the 64-bit range.");
+                return false;
             }
-            return false;
-        }
-    }
-
-    // OK, the hard part is now done, apparently, we did not run out of memory...
-    size_t numcohoms = cohoms.size();
-    size_t numdualcohoms = dualcohoms.size();
-
-    if (CCmdLineArguments::GetVerboseLevel() >= 2)
-    {
-        MSG_OUT("Verbose level 2: Serre dualization information:");
-        MSG_OUT("-----------------------------------------------");
-        MSG_OUT("    Due to the ambiguous contributions to the requested cohomologies the following branching occurred:");
-        MSG_OUT("    - \"normal\" configurations:   " << numcohoms << " (" << BytesToReadableSize(numcohoms * sizeof(ui32vec64)) << " memory)");
-        MSG_OUT("    - Serre-dual configurations: " << numdualcohoms << " (" << BytesToReadableSize(numdualcohoms * sizeof(ui32vec64)) << " memory)");
-        MSG_OUT("");
-    }
-
-    // Now find the "Serre-dual intersection" of the computed branching sets
-    vector<ui32vec64> stablecohoms;
-    for (size_t i=0; i<numcohoms; i++)
-    {
-        for (size_t j=0; j<numdualcohoms; j++)
-        {
-            bool bEqual = true;
-            for (size_t k=0; k<=dim; k++)
+            total += group.nFactor * count;
+            if (!dual)
             {
-                if (cohoms[i].x[k] != dualcohoms[j].x[dim-k])
-                {
-                    bEqual = false;
-                    break;
-                }
+                ostringstream term;
+                term << "{" << group.nGroup << "," << group.nFactor << "*"
+                     << id.Int64ToCoordProduct(entry.first) << "}";
+                result.ContributingDenoms.push_back(term.str());
             }
-            if (bEqual)
-                stablecohoms.push_back(cohoms[i]);
         }
     }
 
-    // Clear up the memory of the big branching sets
-    cohoms.clear();
-    dualcohoms.clear();
-
-    // Now the big decisive moment... could we resolve the ambiguities?
-    size_t numstablecohoms = stablecohoms.size();
-    if (numstablecohoms != 1)
+    if (!dual)
+        result.CohomologyDims.swap(dimensions);
+    else if (!equal(dimensions.begin(), dimensions.end(), result.CohomologyDims.rbegin()))
     {
-        // Oh oh.... we were unable to completely resolve the cohomology via Serre
-        if (numstablecohoms < 1)
-        {
-            // No intersection at all? This is certainly bad... and has so far happened not once in testing!
-            MSG_OUT("No viable candidate cohomology could be identified via Serre duality.");
-            for (size_t i=0; i<=dim; i++)
-                out_cohomology[i] = 0;
-            // We add a 0 to indicate the number om ambiguous cohomologies
-            out_cohomology.push_back((uint32_t) 0);
-
-            return true;
-        }
-        else
-        {
-            // Ok, we are not unique, but at least we found some results...
-            // Copy the first stable cohomology configuration to the output cohomology vector
-            for (size_t i=0; i<=dim; i++)
-                out_cohomology[i] = stablecohoms[0].x[i];
-            
-            // We add a the number of abiguous cohomologies (so n-1 come behind this number)
-            out_cohomology.push_back((uint32_t) numstablecohoms);
-
-            // Then we append the other stable cohomologies
-            for (size_t k=1; k<numstablecohoms; k++)
-            {
-                for (size_t i=0; i<=dim; i++)
-                    out_cohomology.push_back(stablecohoms[k].x[i]);
-            }
-
-            return true;
-        }
-    }
-
-    // When we reach here, apparently we were able to uniquely resolve the issue
-    for (size_t i=0; i<=dim; i++)
-        out_cohomology[i] = stablecohoms[0].x[i];
-
-    return true;
-}
-
-
-bool CRationals::ComputeCohomologyAndSerreDual(const CInternalData &id, CMonomialsList &ml, const i32vec64 &TargetDivisor, vector<uint32_t> &out_cohomology, vector<string> &out_contribcohoms)
-{
-    /* This funcion takes care of the optional Serre-duality check, which is however only carried
-       out in case that the results from the "normal" cohomology are unique. Otherwise the Serre-duality
-       is already used in the determination of the result cohomologies. */
-
-    if (!ComputeCohomology(id, ml, TargetDivisor, out_cohomology, out_contribcohoms))
+        ERR_OUT("Serre duality check failed for " << result.GetCohomologyString()
+                << " with dual dimensions " << CCohomology::GetGroupDimensionsString(dimensions));
         return false;
-
-    // Check if the Serre-duality check is activated...
-    if (CCmdLineArguments::GetCheckSerre())
-    {
-        size_t dim = id.GetDimension();
-        if (out_cohomology.size() == dim+1)
-        {
-            // A unique cohomology was identified, so consider the Serre-dual divisor
-
-            i32vec64 SerreDualDivisor;
-            id.GetCanonicalDivisor(SerreDualDivisor);
-            size_t numGLSMch = id.GetNumGLSMch();
-            for (size_t i=0; i<numGLSMch; i++)
-                SerreDualDivisor.x[i] -= TargetDivisor.x[i];
-
-            vector<uint32_t> dual_cohom;
-			vector<string> dual_contribcohoms;
-
-            if (!ComputeCohomology(id, ml, SerreDualDivisor, dual_cohom, dual_contribcohoms))
-                return false;
-
-            if (dual_cohom.size() == dim+1)
-            {
-                // If the Serre-dual cohomology could also be determined uniquely, compare
-                for (size_t i=0; i<=dim; i++)
-                {
-                    if (out_cohomology[i] != dual_cohom[dim-i])
-                    {
-                        // Print a message, if the cohomology does not correspond properly..
-                        vector<int32_t> div;
-                        div.assign(TargetDivisor.x, TargetDivisor.x + numGLSMch);
-                        MSG_OUT("WARNING: The req. cohomology " << CCohomology::GetCohomologyString(div, out_cohomology) << " does not correspond");
-                        div.assign(SerreDualDivisor.x, SerreDualDivisor.x + numGLSMch);
-                        MSG_OUT("to the Serre dual cohomology " << CCohomology::GetCohomologyString(div, dual_cohom) << ".");
-                        return false;
-                    }
-                }
-            }
-            else
-            {
-                vector<int32_t> div;
-                div.assign(SerreDualDivisor.x, SerreDualDivisor.x + numGLSMch);
-                MSG_OUT("WARNING: The Serre dual cohomology " << CCohomology::GetCohomologyGroupString(div) << " could not");
-                MSG_OUT("uniquely be determined. Please check this case manually.");
-                return false;
-            }
-        }
-        else
-        {
-            vector<int32_t> div;
-            div.assign(TargetDivisor.x, TargetDivisor.x + id.GetNumGLSMch());
-            MSG_OUT("WARNING: The cohomology " << CCohomology::GetCohomologyGroupString(div) << " could not");
-            MSG_OUT("uniquely be determined. Please check this case manually.");
-            return false;
-        }
     }
-
     return true;
 }
 
@@ -1023,44 +614,18 @@ bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsLi
         curcohom.CohomologyDims.clear();
         curcohom.BundleGLSMch.assign(curtargetdiv.x, curtargetdiv.x + numGLSMch);
         curcohom.monoms = ml;
-        vector<uint32_t> cohomdims;
-		if (!ComputeCohomologyAndSerreDual(id, curcohom.monoms, curtargetdiv, cohomdims, curcohom.ContributingDenoms))
+        if (!ComputeCohomology(id, curcohom, curtargetdiv, false))
             return false;
 
-        // Sort the data properly into the CCohomology structure
-        size_t numentries = cohomdims.size();
-        size_t dim = id.GetDimension();
-        if (numentries == dim+1)
+        if (CCmdLineArguments::GetCheckSerre())
         {
-            // This indicates a non-ambiguous result
-            curcohom.CohomologyDims.push_back(cohomdims);
-        }
-        else if (numentries >= dim+2)
-        {
-            if (numentries == (cohomdims[dim+1] * (dim+1) + 1))
-            {
-                // So we have cohomdims[dim+1] results
-                vector<uint32_t> tmp(cohomdims.begin(), cohomdims.begin() + dim + 1);
-                curcohom.CohomologyDims.push_back(tmp);
-
-                for (size_t j=1; j<cohomdims[dim+1]; j++)
-                {
-                    tmp.assign(cohomdims.begin() + j*(dim + 1) + 1, cohomdims.begin() + (j+1)*(dim + 1) + 1);
-                    curcohom.CohomologyDims.push_back(tmp);
-                }
-            }
-            else if (cohomdims[dim+1] != 0)
-            {
-                ERR_OUT("Internal error, wrong number of cohomology results.");
+            i32vec64 dual;
+            id.GetCanonicalDivisor(dual);
+            for (size_t j = 0; j < numGLSMch; ++j)
+                dual.x[j] -= curtargetdiv.x[j];
+            if (!ComputeCohomology(id, curcohom, dual, true))
                 return false;
-            }
         }
-        else
-        {
-            ERR_OUT("Internal error, wrong number of cohomology results.");
-            return false;
-        }
-
         out_cohomologies.push_back(curcohom);
     }
 

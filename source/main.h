@@ -35,7 +35,7 @@
 
 // A couple of hard internal limits
 #define HARD_MAX_VERTICES 64
-#define HARD_MAX_SRGENS 64
+#define HARD_MAX_SRGENS 63
 #define HARD_MAX_COHOMS 1024
 
 
@@ -82,7 +82,6 @@ class CCmdLineArguments
     static bool        bShowTiming;
     static bool        bShowBits;
     static bool        bCheckSerre;
-    static bool        bMonomReduction;
     static bool        bUseMonomFile;
 	static bool        bIntegratedRun;
     static std::string strAppendInput;
@@ -109,7 +108,6 @@ class CCmdLineArguments
     static inline bool        GetShowTiming()        { return bShowTiming; };
     static inline bool        GetShowBits()          { return bShowBits; };
     static inline bool        GetCheckSerre()        { return bCheckSerre; };
-    static inline bool        GetMonomReduction()    { return bMonomReduction; };
     static inline bool        GetUseMonomFile()      { return bUseMonomFile; };
     static inline std::string GetAppendInput()       { return strAppendInput; };
     static inline bool        GetMathematicaOutput() { return bMathematicaOutput; };

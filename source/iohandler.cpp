@@ -981,8 +981,6 @@ class CMonomialFile
     static const std::string Header;
     static const char DELIM;
     static const uint64_t Version;
-    static const std::string Unique;
-    static const std::string Ambiguous;
     static const std::string EndFile;
 
   public:
@@ -991,12 +989,10 @@ class CMonomialFile
 };
 
 // File format constants
-const string   CMonomialFile::Header = "§$ralfsalg/monomial_file/start$§";
+const string   CMonomialFile::Header = "\xA7$ralfsalg/monomial_file/start$\xA7";
 const char     CMonomialFile::DELIM = ' ';
-const uint64_t CMonomialFile::Version = 10001;              // Increase after format change!
-const string   CMonomialFile::Unique = "unique_monoms";
-const string   CMonomialFile::Ambiguous = "ambiguous_monoms";
-const string   CMonomialFile::EndFile = "§$ralfsalg/monomial_file/end$§";
+const uint64_t CMonomialFile::Version = 10002;              // Increase after format change!
+const string   CMonomialFile::EndFile = "\xA7$ralfsalg/monomial_file/end$\xA7";
 
 bool CMonomialFile::WriteMonomialsFile(const CInternalData &id, string strFileName, const CMonomialsList &ml)
 {
@@ -1011,122 +1007,61 @@ bool CMonomialFile::WriteMonomialsFile(const CInternalData &id, string strFileNa
         return false;
     }
 
-    // Write the header string, file format version and variety dimension
-    ofs << Header << DELIM << Version << DELIM;
-    ofs << id.GetDimension() << DELIM;
-
-    // Write the number of uniquely contributing monomials followed by a list
-    // of the bit-mask, the contributing cohomology group and the secondary/remnant factor
-    ofs << Unique << DELIM << ml.unique_monoms.size() << DELIM;
-    for (map<uint64_t, UniqueContribData>::const_iterator itu = ml.unique_monoms.begin(); itu != ml.unique_monoms.end(); itu++)
-        ofs << itu->first << DELIM << itu->second.Cohom.nGroup << DELIM << itu->second.Cohom.nFactor << DELIM;
-
-    // Write the number of ambiguously contributing monomials followed by a list
-    // of the bit-mask, the number of potential contributions, followed by a list
-    // of the cohomology group and the secondary/remant factor for each possibility
-    ofs << Ambiguous << DELIM << ml.ambiguous_monoms.size() << DELIM;
-    for (map<uint64_t, AmbiguousContribData>::const_iterator ita = ml.ambiguous_monoms.begin(); ita != ml.ambiguous_monoms.end(); ita++)
+    // The generator masks define the secondary complex. Changing them
+    // invalidates all factors even if the dimension stays the same.
+    ofs << Header << DELIM << Version << DELIM << id.GetDimension() << DELIM;
+    ofs << id.GetNumCoordinates() << DELIM << id.GetNumSRgens() << DELIM;
+    for (uint64_t g : id.GetSRgens()) ofs << g << DELIM;
+    ofs << ml.monomials.size() << DELIM;
+    for (const auto &entry : ml.monomials)
     {
-        size_t num_cohoms = ita->second.vCohoms.size();
-        ofs << ita->first << DELIM << num_cohoms << DELIM;
-        for (size_t i=0; i<num_cohoms; i++)
-            ofs << ita->second.vCohoms[i].nGroup << DELIM << ita->second.vCohoms[i].nFactor << DELIM;
+        ofs << entry.first << DELIM << entry.second.groups.size() << DELIM;
+        for (const auto &group : entry.second.groups)
+            ofs << group.nGroup << DELIM << group.nFactor << DELIM;
     }
-
-    // Write the footer string
     ofs << EndFile;
-
     ofs.close();
-
-    return true;
+    return !ofs.fail();
 }
 
 bool CMonomialFile::ReadMonomialsFile(const CInternalData &id, string strFileName, CMonomialsList &ml)
 {
-    /* This private/internal function read the data from an intermediate monomial file
-       into the CMonomialsList class. Some very basic consistency check is carried out. */
-
-    // Open the file for reading
-    ifstream ifs(strFileName.c_str());
-    if (!ifs.is_open())
-        return false;
-
-    // Read & check header string
-    string header;
-    ifs >> header;
-    if (Header.compare(header) != 0) return false;
-
-    // Read & check file version
+    ifstream ifs(strFileName.c_str(), ios_base::in | ios_base::binary);
+    string tag;
     uint64_t version;
-    ifs >> version;
-    if (version != Version) return false;
-
-    ml.Clear();
-
-    // Read & check variety dimension to internal data
-    size_t var_dim;
-    ifs >> var_dim;
-    if (var_dim != id.GetDimension()) return false;
-
-    // Read & check beginning of uniquely contributing monomials list
-    string unique;
-    ifs >> unique;
-    if (Unique.compare(unique) != 0) return false;
-
-    // Read the entire list of uniquely contributing monomials and store data
-    // in the CMonomialsList class
-    unsigned int num_uniques;
-    ifs >> num_uniques;
-    for (unsigned int i=0; i<num_uniques; i++)
+    size_t dim, coords, generators;
+    if (!(ifs >> tag >> version) || tag != Header || version != Version) return false;
+    if (!(ifs >> dim >> coords >> generators) || dim != id.GetDimension() ||
+        coords != id.GetNumCoordinates() || generators != id.GetNumSRgens()) return false;
+    for (uint64_t g : id.GetSRgens())
     {
-        uint64_t monomial;
-        UniqueContribData ucd;
-        ifs >> monomial >> ucd.Cohom.nGroup >> ucd.Cohom.nFactor;
-        pair<map<uint64_t, UniqueContribData>::iterator, bool> ret = ml.unique_monoms.insert(pair<uint64_t, UniqueContribData>(monomial, ucd));
-        if (ret.second == false)
-        {
-            // File already contains this unique monomial - this should never happen
-            return false;
-        }
+        uint64_t mask;
+        if (!(ifs >> mask) || mask != g) return false;
     }
 
-    // Read & check the beginning of the ambiguously contributing monomials list
-    string ambiguous;
-    ifs >> ambiguous;
-    if (Ambiguous.compare(ambiguous) != 0) return false;
-
-    // Read the entire list of ambiguously contributing monomials and the subsequent list
-    // of all possible contributions - store data into the CMonomialsList class
-    unsigned int num_ambiguous;
-    ifs >> num_ambiguous;
-    for (unsigned int i=0; i<num_ambiguous; i++)
+    // Only install the cache once the entire file has been read successfully.
+    CMonomialsList loaded;
+    size_t count;
+    if (!(ifs >> count) || !count) return false;
+    for (size_t i = 0; i < count; ++i)
     {
-        uint64_t monomial;
-        AmbiguousContribData acd;
-        unsigned int num_cohoms;
-
-        // Read monomial, the number of all possible contributions and the corresponding list
-        ifs >> monomial >> num_cohoms;
-        acd.vCohoms.clear();
-        for (unsigned int j=0; j<num_cohoms; j++)
+        uint64_t mask;
+        size_t groups;
+        if (!(ifs >> mask >> groups) || (mask & ~id.GetCompleteUnion()) ||
+            !groups || groups > dim + 1 || loaded.monomials.count(mask)) return false;
+        uint32_t previous = 0;
+        for (size_t j = 0; j < groups; ++j)
         {
-            CohomContrib cc;
-            ifs >> cc.nGroup >> cc.nFactor;
-            acd.vCohoms.push_back(cc);
-        }
-
-        pair<map<uint64_t, AmbiguousContribData>::iterator, bool> ret = ml.ambiguous_monoms.insert(pair<uint64_t, AmbiguousContribData>(monomial, acd));
-        if (ret.second == false)
-        {
-            // File already contains this ambiguous monomial - should never happen
-            return false;
+            uint32_t degree;
+            uint64_t factor;
+            if (!(ifs >> degree >> factor) || degree > dim || !factor ||
+                (j && degree <= previous)) return false;
+            loaded.AddContribution(mask, degree, factor);
+            previous = degree;
         }
     }
-
-    ifs.close();
-
-    ml.ClearRationals();
-
+    if (!(ifs >> tag) || tag != EndFile) return false;
+    ml.monomials.swap(loaded.monomials);
     return true;
 }
 
@@ -1134,74 +1069,9 @@ bool CMonomialFile::ReadMonomialsFile(const CInternalData &id, string strFileNam
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CMonomialsList::Clear()
+void CMonomialsList::AddContribution(uint64_t monomial, uint32_t degree, uint64_t factor)
 {
-    unique_monoms.clear();
-    ambiguous_monoms.clear();
-}
-
-void CMonomialsList::ClearRationals()
-{
-    /* This function clears the number of rational functions for each monomial of both
-       the lists of uniquely and ambiguously contributions. This effectively allows to
-       reuse the same CMonomialList for different computations within the same geometry. */
-
-    for (map<uint64_t, UniqueContribData>::iterator itu = unique_monoms.begin(); itu != unique_monoms.end(); itu++)
-    {
-        itu->second.nRationals = 0;
-        itu->second.nRationalsDual = 0;
-    }
-
-    for (map<uint64_t, AmbiguousContribData>::iterator ita = ambiguous_monoms.begin(); ita != ambiguous_monoms.end(); ita++)
-    {
-        ita->second.nRationals = 0,
-        ita->second.nRationalsDual = 0;
-    }
-}
-
-
-bool CMonomialsList::AddUniqueContribution(uint64_t liMonomial, unsigned int nCohomGroup, unsigned int nFactor)
-{
-    /* Adds an uniquely contributing monomial and the data obtained from the
-       secondary/remnant cohomology. */
-
-    // Prepare the new monomial entry
-    UniqueContribData tmp;
-    tmp.Cohom.nGroup  = nCohomGroup;
-    tmp.Cohom.nFactor = nFactor;
-    tmp.nRationals = tmp.nRationalsDual = 0;
-
-    // Add & check if the monomial is already present - this should never happen
-    pair<map<uint64_t, UniqueContribData>::iterator, bool> ret = unique_monoms.insert(pair<uint64_t, UniqueContribData>(liMonomial, tmp));
-    if (ret.second == false)
-    {
-        ERR_OUT("Supposedly unique monomial " << CBits::IntToBinary(liMonomial) << " is already in the list of uniquely contributing monomials.");
-        return false;
-    }
-
-    return true;
-}
-
-bool CMonomialsList::AddAmbiguousContribution(uint64_t liMonomial, const vector<CohomContrib> &vContributions)
-{
-    /* Adds an ambiguously contributing monomial and the data obtained from the
-       secondary/remnant cohomology, i.e. the list of all potential cohomology groups where
-       this monomial might contribute and the corresponding contribution factor. */
-
-    // Prepare the new ambiguous monomial entry
-    AmbiguousContribData tmp;
-    tmp.vCohoms.assign(vContributions.begin(), vContributions.end());
-    tmp.nRationals = tmp.nRationalsDual = 0;
-
-    // Add & check if the monomial is already presen - this should never happen
-    pair<map<uint64_t, AmbiguousContribData>::iterator, bool> ret = ambiguous_monoms.insert(pair<uint64_t, AmbiguousContribData>(liMonomial, tmp));
-    if (ret.second == false)
-    {
-        ERR_OUT("Supposedly unique monomial " << CBits::IntToBinary(liMonomial) << " is already in list of ambiguously contributing monomials.");
-        return false;
-    }
-
-    return true;
+    monomials[monomial].groups.push_back(CohomContrib{degree, factor});
 }
 
 
@@ -1246,133 +1116,43 @@ bool GetIntSequenceStartEnd(const vector<uint64_t> &seq, size_t &min_out, size_t
     return true;
 }
 
-typedef struct
-{
-    uint64_t liMonomial;
-    const UniqueContribData *pUCD;
-} OutputUniqueSort;
-
 void CMonomialsList::PrintMonomialList(const CInternalData &id, bool bPrintFactors, bool bPrintRationals, bool bShortList) const
 {
-    /* This output functions prints an easily readable list of all the data contained in
-       the monomial list. The output of the secondary/remnant cohomology factors and the
-       output of the potentially already computed number of rational functions can be
-       turned on and of. Note that output of the rational functions automaticall turns
-       on the output of the secondary/remnant cohomology factors. */
-
-    // We need small helper structure in order to sort the uniquely contributing monomials
-    // by their respective cohomology group
-
-    if (bPrintRationals)
-        bPrintFactors = true;
-
-    // Store the complete union
-    uint64_t complete_union = id.GetCompleteUnion();
-
-    // Presort the unique monomials list
-    size_t var_dim = id.GetDimension();
-    vector< vector<OutputUniqueSort> > unique_sorted;
-    unique_sorted.resize(var_dim+1);
-
-    map<uint64_t, UniqueContribData>::const_iterator itu = unique_monoms.begin();
-    while (itu != unique_monoms.end())
+    // One denominator can appear in more than one group.
+    struct Term
     {
-        OutputUniqueSort tmp;
-        tmp.liMonomial = itu->first;
-        tmp.pUCD = &itu->second;
-        unique_sorted[itu->second.Cohom.nGroup].push_back(tmp);
-        itu++;
+        uint64_t mask, factor, count, dual;
+    };
+    vector<vector<Term> > byDegree(id.GetDimension() + 1);
+    for (const auto &entry : monomials)
+    {
+        const MonomialContributions &data = entry.second;
+        for (const auto &group : data.groups)
+            byDegree[group.nGroup].push_back(Term{entry.first, group.nFactor, data.nRationals, data.nRationalsDual});
     }
 
-    // Print out the unique monomials
-    if (unique_monoms.size() < 1)
-        MSG_OUT("    There are no unique contribution monomials to the " << var_dim << "-dimensional variety.");
-    else
+    MSG_OUT("    The " << monomials.size() << " contributing monomials to the " << id.GetDimension() << "-dimensional variety are:");
+    for (size_t degree = 0; degree < byDegree.size(); ++degree)
     {
-        MSG_OUT("    The " << unique_monoms.size() << " unique contribution monomials to the " << var_dim << "-dimensional variety are:");
-        for (unsigned int dim = 0; dim <= var_dim; dim++)
+        MSG_OUT("        H^" << degree << "(X) has " << byDegree[degree].size() << " contributing monomials:");
+        for (const auto &term : byDegree[degree])
         {
-            char buf[256];
-            size_t curmonoms = unique_sorted[dim].size();
-            MSG_OUT("        H^" << dim << "(X) has " << curmonoms << " contributing unique monomials:");
-            for (size_t i=0; i<curmonoms; i++)
+            if (bShortList && !term.count && !term.dual) continue;
+            const string name = id.Int64ToMonomialPadded(term.mask);
+            if (bPrintRationals)
             {
-                buf[0] = 0;
-                uint32_t rat = unique_sorted[dim][i].pUCD->nRationals;
-                uint32_t drat = unique_sorted[dim][i].pUCD->nRationalsDual;
-
-				// If a short list is requested, only print the monomials with non-zero contribution
-				if (bShortList)
-				{
-					if ((rat == 0) && (drat == 0))
-						continue;
-				}
-
-				// Add the secondary/remnant cohomology factors if requested
-                if (bPrintFactors)
-                {
-                    uint32_t factor = unique_sorted[dim][i].pUCD->Cohom.nFactor;
-                    // Add the number of rational functions if requested
-                    if (bPrintRationals)
-                        safe_sprintf(buf, sizeof(buf), " factor %3d * %-3d rationals = contribution %3d  |  factor %3d %-3d dual rationals = contribution %d", (int) factor, (int) rat, (int) (factor * rat), (int) factor, (int) drat, (int) (factor * drat));
-                    else
-                    {
-                        if (factor != 1)
-                            safe_sprintf(buf, sizeof(buf), "   factor %3d", (int) factor);
-                    }
-                }
-                MSG_OUT("            " << id.Int64ToMonomialPadded(unique_sorted[dim][i].liMonomial).c_str() << buf);
+                MSG_OUT("            " << name << " factor " << term.factor << " * " << term.count
+                        << " rationals = contribution " << term.factor * term.count
+                        << "  |  factor " << term.factor << " * " << term.dual
+                        << " dual rationals = contribution " << term.factor * term.dual);
             }
-        }
-    }
-
-    // Print out the ambiguous monomials
-    if (ambiguous_monoms.size() < 1)
-        MSG_OUT("    There are no ambiguous contribution monomials to the variety.");
-    else
-    {
-        MSG_OUT("    There are also " << ambiguous_monoms.size() << " ambiguous monomials:");
-        for (map<uint64_t, AmbiguousContribData>::const_iterator ita = ambiguous_monoms.begin(); ita != ambiguous_monoms.end(); ita++)
-        {
-            char buf[256];
-            size_t len = 0;
-
-            size_t numcohoms = ita->second.vCohoms.size();
-            for (size_t i=0; i<numcohoms; i++)
+            else if (bPrintFactors && term.factor != 1)
             {
-                string strtmp;
-
-                if (len < 1)
-                {
-                    safe_sprintf(buf, sizeof(buf), "            %s ", id.Int64ToMonomialPadded(ita->first).c_str());
-                    strtmp = buf;
-                    len = strtmp.length();
-                }
-                else
-                {
-                    strtmp.assign(len, ' ');
-                }
-
-                buf[0] = 0;
-                // Add the secondary/remnant cohomology factors if requested
-                if (bPrintFactors)
-                {
-                    uint32_t group = ita->second.vCohoms[i].nGroup;
-                    uint32_t factor = ita->second.vCohoms[i].nFactor;
-                    uint32_t rat = ita->second.nRationals;
-                    uint32_t drat = ita->second.nRationalsDual;
-                    // Add the number of rational functions if requested
-                    if (bPrintRationals)
-                        safe_sprintf(buf, sizeof(buf), "factor %3d * %-3d rationals = contribution %3d  |  %-3d dual rationals = contribution %d  -->  h^%-2d", (int) factor, (int) rat, (int) (factor * rat), (int) drat, (int) (factor * drat), group);
-                    else
-                    {
-                        if (factor != 1)
-                            safe_sprintf(buf, sizeof(buf), "factor %3d  -->  h^%-2d", (int) factor, (int) group);
-                        else
-                            safe_sprintf(buf, sizeof(buf), "            -->  h^%-2d", (int) group);
-                    }
-                }
-                MSG_OUT(strtmp << buf << "   (complement: " << id.Int64ToMonomial(~ita->first & complete_union) << ")");
+                MSG_OUT("            " << name << "   factor " << term.factor);
+            }
+            else
+            {
+                MSG_OUT("            " << name);
             }
         }
     }

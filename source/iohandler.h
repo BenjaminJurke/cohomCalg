@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <map>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -118,31 +119,20 @@ class CInternalData
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// The CMonomialsList class contains the data which is ultimately produced by the processes. Encoded
-// in 64-bit variables, again, it contains the list of all contributing monomials and their respective
-// factor, which was derived from the secondary/remnant cohomology. Note that the monomials are split
-// up in two sets: the monomials which have a contribution to an uniquely determined cohomology group
-// and the ambiguously contributing monomials, whose actual contribution has to be sorted out later.
-
-typedef struct
+// A single denominator can have several nonzero secondary groups. Count
+// its rational functions once and apply every factor to its own degree.
+struct CohomContrib
 {
     uint32_t nGroup;
-    uint32_t nFactor;
-} CohomContrib;
+    uint64_t nFactor;
+};
 
-typedef struct
+struct MonomialContributions
 {
-    CohomContrib Cohom;
-    uint32_t nRationals;
-    uint32_t nRationalsDual;
-} UniqueContribData;
-
-typedef struct
-{
-    std::vector<CohomContrib> vCohoms;
-    uint32_t nRationals;
-    uint32_t nRationalsDual;
-} AmbiguousContribData;
+    std::vector<CohomContrib> groups;
+    uint64_t nRationals = 0;
+    uint64_t nRationalsDual = 0;
+};
 
 class CMonomialsList
 {
@@ -151,18 +141,11 @@ class CMonomialsList
   friend class CMonomialFile;
 
   private:
-    // Associative monomial contribution data
-    std::map<uint64_t, UniqueContribData>    unique_monoms;
-    std::map<uint64_t, AmbiguousContribData> ambiguous_monoms;
-
-  private:
-    // Adding monomials
-    bool AddUniqueContribution(uint64_t liMonomial, uint32_t nCohomGroup, uint32_t nFactor);
-    bool AddAmbiguousContribution(uint64_t liMonomial, const std::vector<CohomContrib> &vContributions);
+    std::map<uint64_t, MonomialContributions> monomials;
+    void AddContribution(uint64_t monomial, uint32_t degree, uint64_t factor);
 
   public:
-    void Clear();
-    void ClearRationals();
+    void Clear() { monomials.clear(); }
 
     // Output functions
     void PrintMonomialList(const CInternalData &id, bool bPrintFactors, bool bPrintRationals, bool bShortList) const;

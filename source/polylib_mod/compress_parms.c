@@ -909,7 +909,7 @@ Matrix * full_dimensionize(Matrix const * M, int nbParms,
   Matrix * WVL; /* The Whole Validity Lattice (vars+parms) */
   unsigned int i,j;
   int nbElimVars;
-  unsigned int * permutation, * permutationInv;
+  unsigned int * permutation;
   /* 0- Split the equalities and inequalities from each other */
   split_constraints(M, &Eqs, &Ineqs);
 
@@ -932,8 +932,9 @@ Matrix * full_dimensionize(Matrix const * M, int nbParms,
   // DEBUG REPAIR 2: Why is there noch check if the permutation vector is valid?
   if (permutation==NULL)
   {
-	  // There are temporary matrices and stuff, which are NOT freed...
-	  return NULL;
+      Matrix_Free(Eqs);
+      Matrix_Free(Ineqs);
+      return NULL;
   }
 
 
@@ -955,8 +956,11 @@ Matrix * full_dimensionize(Matrix const * M, int nbParms,
   // DEBUG REPAIR 1: Why is there no check if WVL is valid?
   if (WVL==NULL)
   {
-	  // There are temporary matrices and stuff, which are NOT freed...
-	  return NULL;
+      Matrix_Free(Eqs);
+      Matrix_Free(Ineqs);
+      Matrix_Free(permutedEqs);
+      free(permutation);
+      return NULL;
   }
 
 
@@ -969,6 +973,7 @@ Matrix * full_dimensionize(Matrix const * M, int nbParms,
   }
   mpolyhedron_compress_last_vars(permutedEqs, WVL);
   permutedIneqs = mpolyhedron_permute(Ineqs, permutation);
+  free(permutation);
   if (dbgCompParm) {
     show_matrix(permutedEqs);
   }
@@ -982,8 +987,12 @@ Matrix * full_dimensionize(Matrix const * M, int nbParms,
   /* 3- eliminate the first variables */
   if (!mpolyhedron_eliminate_first_variables(permutedEqs, permutedIneqs)) {
     fprintf(stderr,"full-dimensionize > variable elimination failed. \n"); 
+    Matrix_Free(permutedEqs);
+    Matrix_Free(permutedIneqs);
+    Matrix_Free(WVL);
     return NULL;
   }
+  Matrix_Free(permutedEqs);
   if (dbgCompParm) {
     printf("After elimination of the variables: ");
     show_matrix(permutedIneqs);

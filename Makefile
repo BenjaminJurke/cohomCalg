@@ -43,9 +43,12 @@ $1/%.o: %.c
 endef
 
 
-.PHONY: all checkdirs clean
+.PHONY: all checkdirs clean test
 
 all: checkdirs bin/cohomcalg
+
+test: all
+	python3 tests/regression.py
 
 bin/cohomcalg: $(COHOMCALG_OBJ) $(POLYLIB_OBJ)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lpthread -o $@

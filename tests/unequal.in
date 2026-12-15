@@ -1,0 +1,14 @@
+% Subdivide two further cones deg, deh by h, i. In the support abcgi the
+% triangle boundary now has two isolated vertices. The Euler sum is nonzero.
+vertex a = (1, 0, 0) | GLSM: (1, -1, -2, -4, -7, -10, -13);
+vertex b = (0, 1, 0) | GLSM: (1, -1, -2, -3, -6, -9, -12);
+vertex c = (0, 0, 1) | GLSM: (1, -1, -1, -2, -4, -6, -8);
+vertex z = (-1, -1, -1) | GLSM: (1, 0, 0, 0, 0, 0, 0);
+vertex d = (1, 1, 1) | GLSM: (0, 1, 0, 0, 0, 0, 0);
+vertex e = (2, 2, 1) | GLSM: (0, 0, 1, 0, 0, 0, 0);
+vertex f = (4, 3, 2) | GLSM: (0, 0, 0, 1, 0, 0, 0);
+vertex g = (7, 6, 4) | GLSM: (0, 0, 0, 0, 1, 0, 0);
+vertex h = (10, 9, 6) | GLSM: (0, 0, 0, 0, 0, 1, 0);
+vertex i = (13, 12, 8) | GLSM: (0, 0, 0, 0, 0, 0, 1);
+srideal [a*g, a*h, a*i, b*f, b*g, b*h, b*i, c*e, c*f, c*g, c*h, c*i, z*d, z*e, z*f, z*g, z*h, z*i, f*h, f*i, g*i, a*b*c, a*b*d, a*d*e, d*e*f, d*e*g, d*e*h];
+ambientcohom O(-3, 3, 5, 9, 16, 25, 32);

@@ -119,6 +119,7 @@ static SatMatrix *SMAlloc(int rows,int cols) {
   result->NbRows = rows;
   result->NbColumns = cols;
   if(rows == 0 || cols == 0) {
+    result->p_init = NULL;
     result->p = NULL;
     return result;
   }
@@ -2254,7 +2255,7 @@ static SatMatrix *BuildSat(Matrix *Mat,Matrix *Ray,unsigned NbConstraints,unsign
     nbcolumns = (Mat->NbRows - 1)/(sizeof(int)*8) + 1;
     Sat = SMAlloc(NbMaxRays,nbcolumns);
     Sat->NbRows = NbRay;
-    SMVector_Init(Sat->p_init, nbcolumns * NbRay);
+    if (NbRay && nbcolumns) SMVector_Init(Sat->p_init, nbcolumns * NbRay);
     jx=0; bx=MSB;
     for (k=0; k<NbConstraints; k++) {
       for (i=0; i<NbRay; i++) {

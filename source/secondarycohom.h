@@ -29,24 +29,18 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// This first computational part of the program houses the engine that traverses the powerset of the
-// Stanley-Reisner ideal generators. Using 64-bit integer bit-masks, which are specified in the
-// CInternalData handler, is basically runs a loop through all possible combinations and successively
-// builds up the secondary/remnant sequences. After the loop, the cohomology of those sequences is
-// determined by considering the alternating sum - which is a quick exactness test - and attempting
-// exactness repairs in the range of C^0 to C^dim of the variety, which ultimately determine the
-// secondary cohomology. All those steps are handled by the CSecondaryCohomology class.
+// Traverse the power set of Stanley-Reisner generators, grouped by the
+// union of their coordinate masks. Compute the secondary cohomology in
+// each degree using the signed boundary maps of the resulting sequences.
 
-
-typedef struct
+struct MonomData
 {
     uint64_t num;
-    int64_t  altersum;
     std::vector<uint64_t> c;
 
   public:
-    inline void Clear(size_t len) { num = 0; altersum = 0; c.clear(); if (len>0) c.resize(len, 0); };
-} MonomData;
+    inline void Clear(size_t len) { num = 0; c.clear(); if (len>0) c.resize(len, 0); };
+};
 
 typedef std::map<uint64_t, MonomData> MonomMap;
 
@@ -64,9 +58,6 @@ class CSecondaryCohomology
     CMonomialsList monoms;
 
   private:
-    // Internal computations
-    bool IsSequenceExact(const std::vector<uint64_t> &seq, size_t &pos_out) const;
-
     // Internal output functions
     std::string Print2ndSeq(const MonomData &mondat, int32_t min_out, int32_t max_out);
     std::string Print2ndSeq(const MonomData &mondat);
@@ -77,12 +68,11 @@ class CSecondaryCohomology
   public:
     CSecondaryCohomology();
 
-    // The primary SR powerset traverse functions (EXECUTE IN ORDER!)
-    bool Init2ndSequences(const CInternalData &id);              // STEP 1
-    bool TraverseSRpowerset(const CInternalData &id);            // STEP 2
-    bool Compute2ndCohomFromTrivialSequences();                  // STEP 3
-    bool Compute2ndCohomFromSequences(const CInternalData &id);  // STEP 4
-    bool Perform2ndCohomSerreReduction(const CInternalData &id); // STEP 5
+    // The primary SR powerset traverse functions, in execution order
+    bool Init2ndSequences(const CInternalData &id);
+    bool TraverseSRpowerset(const CInternalData &id);
+    bool Compute2ndCohomFromTrivialSequences(const CInternalData &id);
+    bool Compute2ndCohomFromSequences(const CInternalData &id);
 
     // Monomial list access
     inline CMonomialsList &GetMonomialsList() { return monoms; };
