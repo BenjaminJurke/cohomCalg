@@ -1,4 +1,4 @@
-"""End-to-end tests for simultaneous secondary cohomology contributions."""
+"""End-to-end tests for secondary cohomology and lattice point counts."""
 
 import os
 import re
@@ -74,6 +74,30 @@ ambientcohom O(9,-6,-5,-3,2,-3,1,-4,1);
         self.assertIn("{{0,41,3,16,1,0},", out)
         self.assertIn("{1,1*s2*s6*s7*v1*y}", out)
         self.assertIn("{2,1*s2*s6*s7*v1*y}", out)
+
+    def test_su8_union_table(self):
+        # The 39 generators describe 2**39 subsets. Check the actual work
+        # directly so the regression is independent of CPU speed.
+        source = (BIN / "P31SU8.in").read_text()
+        result = self.compute(source, "--verbose1")
+        self.assertIn("7468 supports, 57234 occupied bins, 369065 additions", result.stdout)
+        cached = self.compute(source, "--integrated")
+        self.assertIn("Using monomial file", cached.stderr)
+        self.assertEqual(cached.stdout.strip(), "{True,{{1,0,0,0,0,0},{{0,1*1}}}}")
+
+    def test_generator_limit(self):
+        # Repeating the same generator leaves the ideal of P^1 unchanged.
+        # The nonempty union now accounts for 2**63 - 1 selections.
+        source = """
+vertex a | GLSM: (1);
+vertex b | GLSM: (1);
+srideal [%s];
+ambientcohom O(-2);
+""" % ",".join(["a*b"] * 63)
+        result = self.compute(source, "--verbose4")
+        self.assertIn("9223372036854775807 total", result.stdout)
+        self.assertIn("C^-29=916312070471295267", result.stdout)
+        self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*0,\s*1\s*\)")
 
     def test_projective_plane_large_counts(self):
         source = (BIN / "CP2.in").read_text().split("ambientcohom O(")[0]

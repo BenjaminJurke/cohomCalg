@@ -391,7 +391,6 @@ typedef struct
 {
     clock_t t01ApplicationStart;
     clock_t t10SecondarySeqsStart;
-    clock_t t20SeqExactnessStart;
     clock_t t30RationalsCountStart;
     clock_t t90ComputationsDone;
     clock_t t99AllDone;
@@ -471,12 +470,6 @@ typedef struct
 
     // STEP 4: Initialize the secondary sequences engine
     CSecondaryCohomology seccohom;
-    if (!seccohom.Init2ndSequences(id))
-	{
-		if (CCmdLineArguments::GetVerboseLevel() < -5)
-			MSG_OUT_NOENDL("{False,\"Could not compute secondary sequences\"}");
-        return 1;
-	}
 
     ts.t10SecondarySeqsStart = clock();
 
@@ -509,18 +502,13 @@ typedef struct
 		if (CCmdLineArguments::GetVerboseLevel() >= 6)
 			MSG_OUT("   - Generating secondary sequences...");
 
-        if (!seccohom.TraverseSRpowerset(id))
-		{
-			if (CCmdLineArguments::GetVerboseLevel() < -5)
-				MSG_OUT_NOENDL("{False,\"Could not traverse SR ideal generator powerset\"}");
-            return 1;
-		}
+        seccohom.BuildSequences(id);
 
         if (CCmdLineArguments::GetVerboseLevel() >= 4)
         {
             MSG_OUT("Verbose Level 4: Full list of monomials with secondary sequences:");
             MSG_OUT("-----------------------------------------------------------------");
-            seccohom.PrintMonomMap(id, false);
+            seccohom.PrintMonomMap(id);
             MSG_OUT("");
             MSG_OUT("");
         }
@@ -529,7 +517,6 @@ typedef struct
 		if (CCmdLineArguments::GetVerboseLevel() >= 6)
 			MSG_OUT("   - Eliminating trivial sequences...");
 
-        ts.t20SeqExactnessStart = clock();
         if (!seccohom.Compute2ndCohomFromTrivialSequences(id))
 		{
 			if (CCmdLineArguments::GetVerboseLevel() < -5)
@@ -541,7 +528,7 @@ typedef struct
         {
             MSG_OUT("Verbose Level 3: Reduced list of monomials with non-trivial secondary sequences:");
             MSG_OUT("--------------------------------------------------------------------------------");
-            seccohom.PrintMonomMap(id, false);
+            seccohom.PrintMonomMap(id);
             MSG_OUT("");
             MSG_OUT("");
         }

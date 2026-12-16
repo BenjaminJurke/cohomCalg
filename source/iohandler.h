@@ -35,10 +35,8 @@
 //
 // Internally, for most of the program we are working with 64-bit integer variables, because the
 // usage of bitmasks and bit-wise operators in general is very fast and rather memory efficient.
-// The usage of those internal variables also puts some limitations on the input data: only up to
-// 63 coordinates/vertices and Stanley-Reisner ideal generator are supported (the top bit is
-// reserved!), butat the current state of technology those cases are way out of the league of modern
-// computers.
+// The masks support 64 coordinates. With at most 63 generators, counts of
+// generator subsets fit in an unsigned 64-bit integer.
 
 
 // For speedup we use some fixed-width arrays of 64 integer variables
@@ -154,7 +152,5 @@ class CMonomialsList
     bool ReadMonomialsFile(const CInternalData &id, std::string strFileName);
     bool WriteMonomialsFile(const CInternalData &id, std::string strFileName) const;
 };
-
-bool GetIntSequenceStartEnd(const std::vector<uint64_t> &seq, size_t &min_out, size_t &max_out);
 
 #endif

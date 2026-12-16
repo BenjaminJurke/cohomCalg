@@ -1075,47 +1075,6 @@ void CMonomialsList::AddContribution(uint64_t monomial, uint32_t degree, uint64_
 }
 
 
-bool GetIntSequenceStartEnd(const vector<uint64_t> &seq, size_t &min_out, size_t &max_out)
-{
-    /* This little helper functions takes an arbitrary length vector of integer variables and
-       finds the first and last non-zero entry. */
-
-    bool zero_seq = true;
-    size_t sequencelen = seq.size();
-
-    // Loop FORWARDS from the beginning to the end of the vector and find first non-zero element
-    for (size_t i=0; i<sequencelen; i++)
-    {
-        if (seq[i] != 0)
-        {
-            min_out = i;
-            zero_seq = false;
-            break;
-        }
-    }
-
-    // If no such element could be found (i.e. a zero sequence), return false
-    if (zero_seq)
-    {
-        min_out = 1;
-        max_out = 0;
-        return false;
-    }
-
-    // Otherwise loop BACKWARDS from the vector end to the first non-zero element and find the
-    // last non-zero element
-    for (size_t i=sequencelen-1; i>=min_out; i--)
-    {
-        if (seq[i] != 0)
-        {
-            max_out = i;
-            break;
-        }
-    }
-
-    return true;
-}
-
 void CMonomialsList::PrintMonomialList(const CInternalData &id, bool bPrintFactors, bool bPrintRationals, bool bShortList) const
 {
     // One denominator can appear in more than one group.
