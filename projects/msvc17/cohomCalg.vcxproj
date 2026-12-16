@@ -203,7 +203,6 @@
     <ClCompile Include="..\..\source\polylib_mod\polyhedron.c" />
     <ClCompile Include="..\..\source\polylib_mod\polyparam.c" />
     <ClCompile Include="..\..\source\polylib_mod\ranking.c" />
-    <ClCompile Include="..\..\source\polylib_mod\SolveDio.c" />
     <ClCompile Include="..\..\source\polylib_mod\vector.c" />
     <ClCompile Include="..\..\source\polylib_mod\Zpolyhedron.c" />
     <ClCompile Include="..\..\source\rationals.cpp" />
@@ -214,8 +213,6 @@
     <ClInclude Include="..\..\source\iohandler.h" />
     <ClInclude Include="..\..\source\main.h" />
     <ClInclude Include="..\..\source\platform.h" />
-    <ClInclude Include="..\..\source\polylib_mod\arithmetic_errors.h" />
-    <ClInclude Include="..\..\source\polylib_mod\arithmetique.h" />
     <ClInclude Include="..\..\source\polylib_mod\polylib\alpha.h" />
     <ClInclude Include="..\..\source\polylib_mod\polylib\arithmetic_errors.h" />
     <ClInclude Include="..\..\source\polylib_mod\polylib\arithmetique.h" />

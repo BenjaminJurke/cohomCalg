@@ -70,9 +70,6 @@
     <ClCompile Include="..\..\source\polylib_mod\ranking.c">
       <Filter>Source files\polylib_mod</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\source\polylib_mod\SolveDio.c">
-      <Filter>Source files\polylib_mod</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\source\polylib_mod\vector.c">
       <Filter>Source files\polylib_mod</Filter>
     </ClCompile>
@@ -105,13 +102,7 @@
     <ClInclude Include="..\..\source\polylib_mod\polylib\arithmetic_errors.h">
       <Filter>Source files\polylib_mod</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\polylib_mod\arithmetic_errors.h">
-      <Filter>Source files\polylib_mod</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\source\polylib_mod\polylib\arithmetique.h">
-      <Filter>Source files\polylib_mod</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\source\polylib_mod\arithmetique.h">
       <Filter>Source files\polylib_mod</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\polylib_mod\polylib\compress_parms.h">

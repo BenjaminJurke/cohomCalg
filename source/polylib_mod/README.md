@@ -1,0 +1,28 @@
+# Bundled PolyLib
+
+cohomCalg builds the integer counting library directly from source. This copy
+comes from [PolyLib 6.01](https://icps.u-strasbg.fr/PolyLib/polylib_src/polylib-6.01.tar.gz)
+([upstream tag](https://github.com/vincentloechner/polylib/tree/v6.01)).
+The archive's SHA-256 is
+`ba2f42aa2b342a565c346e717c4a4bdc08c16ca4d113eda6a7d4e95d978343d3`.
+See [COPYING](COPYING) for PolyLib's MIT license and [AUTHORS](AUTHORS)
+for the contributors.
+
+To refresh this copy, use the library sources listed in `CFILES` in
+upstream's `Makefile.am`. Flatten the C files from `source/arith`,
+`source/kernel` and `source/ehrhart` into this directory. Keep the public
+headers and the configuration template from `include/polylib` under
+`polylib/`. Trailing whitespace has been removed.
+
+## Changes to check on the next update
+
+- `matrix_addon.c` includes the upstream [pivot selection fix](https://github.com/vincentloechner/polylib/commit/1aaf1c194ec49ac62829f244284f348949241703).
+  The released 6.01 code skips nonzero pivots when eliminating variables.
+- `ehrhart.c` omits an unused Unix header, handles a failed dimension
+  reduction and skips a matrix dump that corrupts `--integrated` output.
+- `compress_parms.c` and `matrix_permutations.c` handle missing permutations
+  and release temporary matrices and permutations on success and failure.
+- `polyhedron.c` avoids passing a null buffer to `memset` for an empty
+  saturation matrix.
+
+Run `make test` from the repository root after changing the library.
