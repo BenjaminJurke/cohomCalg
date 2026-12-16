@@ -1,5 +1,6 @@
 """End-to-end tests for simultaneous secondary cohomology contributions."""
 
+import os
 import re
 import subprocess
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parent / "bin"
-EXE = BIN / "cohomcalg"
+EXE = BIN / ("cohomcalg.exe" if os.name == "nt" else "cohomcalg")
 
 
 class CohomologyTests(unittest.TestCase):

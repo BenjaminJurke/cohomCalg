@@ -1,0 +1,94 @@
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: Build and test ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: windows-x64
+            runner: windows-2025
+    env:
+      TARGET_OS_ARCH: ${{ matrix.target }}
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build with musl and test on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf \
+            sh -ec 'apk add --no-cache make g++; make -j4 LDFLAGS="-static -s"'
+          python3 tests/regression.py -v
+          python3 tools/package.py "$TARGET_OS_ARCH" --tag "$RELEASE_TAG"
+
+      - name: Install MinGW-w64
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
+
+      - name: Build and test on Windows
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -e
+          make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" PYTHON=python test
+          python tools/package.py "$TARGET_OS_ARCH" --tag "$RELEASE_TAG"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cohomcalg-${{ matrix.target }}
+          path: dist/cohomcalg-${{ matrix.target }}.*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cohomcalg-*
+          merge-multiple: true
+          path: dist
+
+      - name: Checksum and publish the tested archives
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(cohomcalg-linux-x64.tar.gz cohomcalg-linux-arm64.tar.gz cohomcalg-windows-x64.zip)
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "cohomCalg $GITHUB_REF_NAME" --generate-notes \
+            --notes "See the [changelog]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#changelog) for details." \
+            "${assets[@]}" SHA256SUMS

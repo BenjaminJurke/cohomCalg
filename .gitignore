@@ -12,3 +12,5 @@
 .vs/
 /build/
 /bin/cohomcalg
+/bin/cohomcalg.exe
+/dist/
