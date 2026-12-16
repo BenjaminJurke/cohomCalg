@@ -9,10 +9,18 @@
    - polylibgmp.h (for gmp integers).
 */
 
+#include <limits.h>
+
 #if POLYLIB_BITS == 32
 #define LINEAR_VALUE_IS_INT
 #elif POLYLIB_BITS == 64
+/* Match configure.ac on each target, including Windows (32-bit long). */
+#if LONG_MAX == 2147483647L
+#define LINEAR_VALUE_IS_LONGLONG
+#define LINEAR_VALUE_ASSUME_SOFTWARE_IDIV
+#else
 #define LINEAR_VALUE_IS_LONG
+#endif
 #define LINEAR_VALUE_PROTECT_MULTIPLY
 #endif
 

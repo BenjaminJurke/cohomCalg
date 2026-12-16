@@ -17,12 +17,15 @@ class CohomologyTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.input = Path(directory.name) / "case.in"
 
-    def compute(self, source, *options):
+    def invoke(self, source, *options):
         self.input.write_text(source)
-        result = subprocess.run(
+        return subprocess.run(
             [str(EXE), "--checkserre", *options, self.input.name],
             cwd=self.input.parent, capture_output=True, text=True,
         )
+
+    def compute(self, source, *options):
+        result = self.invoke(source, *options)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
@@ -71,12 +74,28 @@ ambientcohom O(9,-6,-5,-3,2,-3,1,-4,1);
         self.assertIn("{1,1*s2*s6*s7*v1*y}", out)
         self.assertIn("{2,1*s2*s6*s7*v1*y}", out)
 
-    def test_projective_plane(self):
+    def test_projective_plane_large_counts(self):
         source = (BIN / "CP2.in").read_text().split("ambientcohom O(")[0]
-        source += "ambientcohom O(65535);\nambientcohom O(100000);\n"
-        out = self.compute(source, "--integrated").stdout
+        # A 32-bit PolyLib fails for the first degree but silently wraps
+        # for the second. Exercise both independently.
         for d in (65535, 100000):
-            self.assertIn("{%d,0,0}" % ((d + 1) * (d + 2) // 2), out)
+            with self.subTest(degree=d):
+                result = self.compute(source + f"ambientcohom O({d});\n", "--integrated")
+                self.assertIn("{%d,0,0}" % ((d + 1) * (d + 2) // 2), result.stdout)
+
+    def test_dependent_charges(self):
+        # No permutation gives PolyLib two independent pivots.
+        result = self.invoke("""
+vertex a = (1, 0) | GLSM: (1, 1);
+vertex b = (0, 1) | GLSM: (1, 1);
+vertex c = (-1, 0) | GLSM: (1, 1);
+vertex d = (0, -1) | GLSM: (1, 1);
+srideal [a*c, b*d];
+ambientcohom O(0,0);
+""", "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("is your input geometry valid?", result.stderr)
+        self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
 
 
 if __name__ == "__main__":

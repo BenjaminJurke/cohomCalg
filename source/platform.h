@@ -75,6 +75,8 @@
 
 #if (defined(_M_X64) || defined(__amd64__))
     #define APP_ARCH "x86-64 / 64 bit"
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    #define APP_ARCH "ARM64 / 64 bit"
 #elif (defined(_M_IA64))
     #define APP_ARCH "ia64 (Itanium) / 64 bit"
 #elif (defined(_M_IX86) || defined (__i386__))

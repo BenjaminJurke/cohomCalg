@@ -19,10 +19,14 @@ headers and the configuration template from `include/polylib` under
 - `matrix_addon.c` includes the upstream [pivot selection fix](https://github.com/vincentloechner/polylib/commit/1aaf1c194ec49ac62829f244284f348949241703).
   The released 6.01 code skips nonzero pivots when eliminating variables.
 - `ehrhart.c` omits an unused Unix header, handles a failed dimension
-  reduction and skips a matrix dump that corrupts `--integrated` output.
+  reduction, rejects nonpositive node sizes before allocation and skips a
+  matrix dump that corrupts `--integrated` output.
 - `compress_parms.c` and `matrix_permutations.c` handle missing permutations
   and release temporary matrices and permutations on success and failure.
 - `polyhedron.c` avoids passing a null buffer to `memset` for an empty
   saturation matrix.
+- `polylib/polylib.h` selects the same 64-bit configuration as upstream's
+  `configure.ac` at compile time. The header in the release archive assumes
+  a 64-bit `long`. Windows needs the `long long` configuration.
 
 Run `make test` from the repository root after changing the library.

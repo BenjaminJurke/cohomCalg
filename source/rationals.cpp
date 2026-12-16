@@ -33,6 +33,8 @@ extern "C" {
 #include "polylib/polylib64.h"
 }
 
+static_assert(sizeof(Value) == sizeof(int64_t), "PolyLib requires 64-bit arithmetic");
+
 
 using namespace std;
 
@@ -282,33 +284,15 @@ void CRationals::PrintPolyLibConstraintMatrix(const CInternalData &id, void *m)
 
 
 struct CountRationalsData {
-	const CInternalData &id;
-	//const vector<InternalCoordData> &coords;
-	const i32vec64 &TargetDivisor;
-	uint64_t &out;
-	uint64_t monomial;
-	//size_t numCoords;
-	//size_t numGLSMch;
-	bool bReturn;
-	size_t worker_id;
+    const CInternalData &id;
+    const i32vec64 &TargetDivisor;
+    uint64_t &out;
+    uint64_t monomial;
+    bool bReturn;
 
-	CountRationalsData(const CInternalData &init_InternalData,
-		uint64_t init_monomial,
-		const i32vec64 &init_TargetDivisor,
-		uint64_t &init_out,
-		size_t init_numCoords,
-		size_t init_numGLSMch,
-		size_t init_worker_id) :
-			id(init_InternalData),
-			TargetDivisor(init_TargetDivisor),
-			out(init_out)
-	{
-		monomial = init_monomial;
-		//numCoords = init_numCoords;
-		//numGLSMch = init_numGLSMch;
-		worker_id = init_worker_id;
-		bReturn = false; 
-	}
+    CountRationalsData(const CInternalData &id, uint64_t monomial,
+                       const i32vec64 &divisor, uint64_t &out)
+        : id(id), TargetDivisor(divisor), out(out), monomial(monomial), bReturn(false) {}
 };
 
 
@@ -370,122 +354,41 @@ void CountRationalFunctionsWorker(void *p_dat)
         value_set_si(P->p[numGLSMch+i][i+1], 1);
     }
 
-    // The "universe matrix" is required by PolyLib (no idea what for....)
+    // A two-column context gives PolyLib a problem with no parameters.
     Matrix *C = Matrix_Alloc(1, 2);
-    value_set_si(C->p[0][0],1); value_set_si(C->p[0][1],1);
-
-	/*  THIS VERBOSE OUTPUT WAS SHIFTED BEHIND THE COMPUTATION
-    if (ccmdlinearguments::getverboselevel() >= 5)
+    if (!C)
     {
-        string tmp = "verbose level 6: rationals counting condition matrix for " + id.int64tomonomial(monomial) + ":";
-        msg_out(tmp);
-
-        string tmp2(tmp.length(), '-');
-        msg_out(tmp2);
-
-        printpolylibconstraintmatrix(id, p);
-    }  
-	*/
-
-    // Compute a polynomial approximation of the Ehrhart polynomial and evaluate
-    Matrix *Validity_Lattice = 0;
-    Enumeration *e = Ehrhart_Quick_Apx(P, C, &Validity_Lattice, 0);
-    if (Validity_Lattice) Matrix_Free(Validity_Lattice);
-
-    // Now we need to retrieve the actually interesting data, which is at the moment completely
-    // idiotically 'solved'. Why is there no function to simply extract the constant part of an e_value?
-    // Furtunately, this does not present a bottleneck to the computational speed, but it's ugly like hell...
-	long long int val = 0;
-	if (e)
-	{
-		// Brrr.... temporary files for data retrieval... Oh - and we can't use tmpfile() because
-		// Microsoft in their infinite wisdom "broke" the command in Windows Vista / 7, as the default
-		// destination is only accessible in Administrator-mode...
-		char tmpfilename[64];
-		safe_sprintf(tmpfilename, sizeof(tmpfilename), "__x_TMP_polylib_file_%dy.tmp", (int) crd->worker_id);
-		//const char *tmpfilename = "__x_TMP_polylib_file_y.tmp";
-		FILE *points_val = fopen(tmpfilename, "w+");
-		if (!points_val)
-		{
-			ERR_OUT("Could not open temporary file for computation.");
-			crd->bReturn = false; return;
-		}
-
-		for (Enumeration *en=e; en; en = en->next)
-			print_evalue(points_val, &en->EP, NULL);
-		rewind(points_val);
-
-		char buf[16];
-		int readres = fscanf(points_val, "%c %lld", buf, &val);
-		fclose(points_val);
-		remove(tmpfilename);
-		if (readres < 2)
-		{
-			ERR_OUT("INTERNAL: Failed to scan the PolyLib result.");
-			crd->bReturn = false; return;
-		}
-	}
-	else
-	{
-		WARN_OUT("Counting of the rationals erroneous - is your input geometry valid?");
-
-		// During a normal program run, we have the warning output, but in integration mode we treat this as a serious error
-		if (CCmdLineArguments::GetVerboseLevel() < -5)
-			crd->bReturn = false; return;
-	}
-
-    // The variable 'val' now holds our precious number of rational functions
-    // A result -1 indicates some serious error in the constraints and therefore in
-    // the counting of the rational functions / points in the corresponding polyhedron
-    if (val < 0)
-    {
-        ERR_OUT("INTERNAL: Invalid number of rational functions computed.");
-        crd->bReturn = false; return;
+        Matrix_Free(P);
+        ERR_OUT("Could not allocate PolyLib context.");
+        return;
     }
+    value_set_si(C->p[0][0], 1);
+    value_set_si(C->p[0][1], 1);
 
-    // Debug Output
-/*    if (CCmdLineArguments::GetVerboseLevel() >= 5)
-    {
-		string tmp;
-		bool bPrint = true;
-
-		if (val != 0)
-			tmp = "verbose level 5: rationals counting condition matrix for " + crd->id.Int64ToMonomial(monomial) + ":";
-		else if (CCmdLineArguments::GetVerboseLevel() >= 6)
-			tmp = "verbose level 6: rationals counting condition matrix for " + id.Int64ToMonomial(monomial) + ":";
-		else
-			bPrint = false;
-
-		if (bPrint)
-		{
-			MSG_OUT(tmp);
-
-			string tmp2(tmp.length(), '-');
-			MSG_OUT(tmp2);
-
-			PrintPolyLibConstraintMatrix(id, P);
-
-			MSG_OUT("    Yields value: " << val);
-			MSG_OUT("");
-		}
-    }*/
-
-    // Clean up stuff
+    Matrix *validity = nullptr;
+    Enumeration *e = Ehrhart_Quick_Apx(P, C, &validity, 0);
+    Matrix_Free(validity);
     Matrix_Free(C);
     Matrix_Free(P);
-    while (e)
+    if (!e)
     {
-        free_evalue_refs(&(e->EP));
-        Polyhedron_Free(e->ValidityDomain);
-        Enumeration *en = e->next;
-        free(e);
-        e = en;
+        WARN_OUT("Counting of the rationals erroneous - is your input geometry valid?");
+        return;
     }
 
-    // Store the computed value
-	crd->out = (uint64_t) val;
-
-	crd->bReturn = true;
+    // Enumerate_NoParameters returns one constant polynomial with an integer
+    // coefficient. Read its full-width value directly on every platform.
+    const enode *node = e->EP.d == 0 ? e->EP.x.p : nullptr;
+    if (e->next || !node || node->type != polynomial || node->size != 1 ||
+        node->arr[0].d != 1 || node->arr[0].x.n < 0)
+    {
+        Enumeration_Free(e);
+        ERR_OUT("Invalid lattice-point count returned by PolyLib.");
+        return;
+    }
+    crd->out = static_cast<uint64_t>(node->arr[0].x.n);
+    Enumeration_Free(e);
+    crd->bReturn = true;
 }
 
 std::vector< std::pair<thread *, void *> > CRationals::WorkersList;
@@ -497,7 +400,7 @@ std::vector< std::pair<thread *, void *> > CRationals::WorkersList;
 
 bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
 {
-	CountRationalsData *crd = new CountRationalsData(id, monomial, TargetDivisor, out, id.GetInternalCoordData().size(), id.GetNumGLSMch(), WorkersList.size());
+	CountRationalsData *crd = new CountRationalsData(id, monomial, TargetDivisor, out);
 	if (!crd)
 		return false; 
 
@@ -526,7 +429,7 @@ bool CRationals::WaitForAllWorkersFinish()
 
 bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
 {
-	CountRationalsData crd = CountRationalsData(id, monomial, TargetDivisor, out, id.GetInternalCoordData().size(), id.GetNumGLSMch(), 0);
+	CountRationalsData crd(id, monomial, TargetDivisor, out);
 
 	CountRationalFunctionsWorker(&crd);
 

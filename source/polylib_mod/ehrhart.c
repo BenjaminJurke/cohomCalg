@@ -91,8 +91,8 @@ enode *new_enode(enode_type type, int size, int pos) {
   enode *res;
   int i;
 
-  if (size == 0) {
-    fprintf(stderr, "Allocating enode of size 0 !\n");
+  if (size <= 0) {
+    fprintf(stderr, "Invalid enode size %d\n", size);
     return NULL;
   }
   res = (enode *)malloc(sizeof(enode) + (size - 1) * sizeof(evalue));
