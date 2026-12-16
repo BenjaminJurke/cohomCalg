@@ -35,7 +35,7 @@
 //
 // Internally, for most of the program we are working with 64-bit integer variables, because the
 // usage of bitmasks and bit-wise operators in general is very fast and rather memory efficient.
-// The masks support 64 coordinates. With at most 63 generators, counts of
+// The parser accepts up to 63 coordinates and 63 generators. Counts of
 // generator subsets fit in an unsigned 64-bit integer.
 
 

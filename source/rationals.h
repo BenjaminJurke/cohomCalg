@@ -18,30 +18,15 @@
 
 
 #include <string>
-#include <map>
 #include <vector>
-#include <thread>
 #include "iohandler.h"
-#include "secondarycohom.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// In this file we take the list of monomials and secondary cohomology factors determined earlier
-// and count the number of rational functions with the appropiate variables in the numerator and
-// denominator. More precisely, this problem can be reformulated as a underdetermined linear system
-// of equations, which is solved over the positive integers. Therefore the counting of rational 
-// functions is equivalent to counting the number of integer lattice points inside a corresponding
-// polyhedron determined by those constraints. We rely on the freely available PolyLib library for
-// the task of counting those integers, which makes use of the theory of Ehrhard polynomials.
-// 
-// As for the data structures used in this class: The class CCohomology is the "result" class, which
-// contains the requested charges of the divisor determining the line bundle O(D) again and of 
-// course the computed dimensions of the cohomology classes H^i(X;O(D)).
-//
-// The actual computations are carried out in the CRationals class, which basically serves as a
-// wrapper for the PolyLib and translates our data format appropiately.
-
+// Count the rational functions for each negative support of a divisor by
+// integer projection, with PolyLib available for more expensive chambers.
+// Multiply each count by the secondary multiplicities in all its degrees.
 
 class CCohomology
 {
@@ -72,13 +57,6 @@ class CCohomology
 class CRationals
 {
   private:
-	static std::vector< std::pair<std::thread *, void *> > WorkersList;       // contains the list of worker threads;
-	static bool WaitForAllWorkersFinish();
-
-  private:
-    static void PrintPolyLibConstraintMatrix(const CInternalData &id, void *m);
-    static bool CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out);
-
     static bool ComputeCohomology(const CInternalData &id, CCohomology &result,
                                   const i32vec64 &divisor, bool dual);
 

@@ -1,5 +1,6 @@
 """End-to-end tests for secondary cohomology and lattice point counts."""
 
+import math
 import os
 import re
 import subprocess
@@ -29,6 +30,10 @@ class CohomologyTests(unittest.TestCase):
         result = self.invoke(source, *options)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
+
+    def dimensions(self, source):
+        output = self.compute(source, "--nomonomfile", "--integrated").stdout
+        return [list(map(int, row.split(","))) for row in re.findall(r"\{\{([0-9,]+)\},\{", output)]
 
     def test_equal_factors_and_cache(self):
         source = (HERE / "blowups.in").read_text()
@@ -95,9 +100,66 @@ srideal [%s];
 ambientcohom O(-2);
 """ % ",".join(["a*b"] * 63)
         result = self.compute(source, "--verbose4")
-        self.assertIn("9223372036854775807 total", result.stdout)
-        self.assertIn("C^-29=916312070471295267", result.stdout)
+        self.assertIn(f"{2**63 - 1} total", result.stdout)
+        self.assertIn(f"C^-29={math.comb(63, 31)}", result.stdout)
         self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*0,\s*1\s*\)")
+
+    def test_wide_product(self):
+        # The four blowups times P^54 use all 63 coordinates. The fan has
+        # over 2**54 faces. The generator resolution stays small. Tensoring
+        # with O(-55) shifts both nonzero groups up by 54 degrees.
+        source = (HERE / "blowups.in").read_text()
+        source = re.sub(r"(GLSM: .*?)\);", r"\1,0);", source)
+        names = [f"zz{i}" for i in range(55)]
+        vertices = "".join(f"vertex {v} | GLSM: (0,0,0,0,0,1);\n" for v in names)
+        source = source.replace("srideal", vertices + "srideal")
+        source = source.replace("];", "," + "*".join(names) + "];")
+        source = source.replace("9, 16);", "9, 16,-55);")
+        self.assertEqual(self.dimensions(source), [[0] * 55 + [1, 1, 0]])
+
+    def test_nonunit_charge_basis(self):
+        # P^1 x P^1 with det = 1 but no unit pivot. The product formula
+        # predicts the dimensions independently of the counting algorithm.
+        source = """
+vertex a | GLSM: (2,3);
+vertex b | GLSM: (2,3);
+vertex c | GLSM: (3,5);
+vertex d | GLSM: (3,5);
+srideal [a*b,c*d];
+"""
+        expected = []
+        for a in (-4, -2, -1, 0, 4):
+            for b in (-5, -2, -1, 0, 3):
+                source += f"ambientcohom O({2*a + 3*b},{3*a + 5*b});\n"
+                row = [0, 0, 0]
+                row[(a < 0) + (b < 0)] = abs((a + 1) * (b + 1))
+                expected.append(row)
+        self.assertEqual(self.dimensions(source), expected)
+
+    def test_integer_lifts(self):
+        # Real projection alone overcounts solutions to 2x + 3y = d.
+        source = "vertex x | GLSM:(2); vertex y | GLSM:(3); srideal [x*y];"
+
+        def solutions(d):
+            return sum((d - 3*y) % 2 == 0 for y in range(d // 3 + 1))
+
+        degrees = range(-25, 21)
+        source += "".join(f"ambientcohom O({d});\n" for d in degrees)
+        self.assertEqual(self.dimensions(source), [[solutions(d), solutions(-5-d)] for d in degrees])
+
+    def test_polylib_fallback(self):
+        # Substitution produces a coefficient of 1 - 50000**2.
+        source = """
+vertex a | GLSM: (1,50000);
+vertex b | GLSM: (1,50000);
+vertex c | GLSM: (50000,1);
+vertex d | GLSM: (50000,1);
+srideal [a*b,c*d];
+ambientcohom O(0,0);
+"""
+        result = self.compute(source, "--verbose2")
+        self.assertIn("4 by PolyLib", result.stdout)
+        self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*1,\s*0,\s*0\s*\)")
 
     def test_projective_plane_large_counts(self):
         source = (BIN / "CP2.in").read_text().split("ambientcohom O(")[0]
@@ -121,6 +183,18 @@ ambientcohom O(0,0);
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("is your input geometry valid?", result.stderr)
         self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
+
+    def test_too_many_charges(self):
+        source = """
+vertex a | GLSM: (1,0,1);
+vertex b | GLSM: (0,1,1);
+srideal [a*b];
+ambientcohom O(0,0,0);
+"""
+        result = self.invoke(source, "--integrated")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("number of GLSM charges", result.stderr)
+        self.assertTrue(result.stdout.startswith("{False,"))
 
 
 if __name__ == "__main__":

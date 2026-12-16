@@ -655,6 +655,11 @@ bool CInputFile::TranslateToInternalData(CInternalData &intdata)
 
     // Then translate the coordinates
     size_t numCoords = mCoords.size();
+    if (numGLSMch >= numCoords)
+    {
+        ERR_OUT("The number of GLSM charges must be smaller than the number of coordinates.");
+        return false;
+    }
     map<string, vector<int32_t> >::const_iterator it = mCoords.begin();
     for (size_t i=0; i<numCoords; i++)
     {
@@ -712,10 +717,6 @@ bool CInputFile::TranslateToInternalData(CInternalData &intdata)
 
         intdata.vTargetDivisors.push_back(vec);
     }
-
-    // Make a quick final consistency checks
-    if (intdata.GetDimension() < 1)
-        return false;
 
     return true;
 }

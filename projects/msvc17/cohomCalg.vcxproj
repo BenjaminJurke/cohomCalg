@@ -205,6 +205,7 @@
     <ClCompile Include="..\..\source\polylib_mod\ranking.c" />
     <ClCompile Include="..\..\source\polylib_mod\vector.c" />
     <ClCompile Include="..\..\source\polylib_mod\Zpolyhedron.c" />
+    <ClCompile Include="..\..\source\lattice.cpp" />
     <ClCompile Include="..\..\source\rationals.cpp" />
     <ClCompile Include="..\..\source\secondarycohom.cpp" />
     <ClCompile Include="..\..\source\tokenizer.cpp" />
@@ -240,6 +241,7 @@
     <ClInclude Include="..\..\source\polylib_mod\polylib\types.h" />
     <ClInclude Include="..\..\source\polylib_mod\polylib\vector.h" />
     <ClInclude Include="..\..\source\polylib_mod\polylib\Zpolyhedron.h" />
+    <ClInclude Include="..\..\source\lattice.h" />
     <ClInclude Include="..\..\source\rationals.h" />
     <ClInclude Include="..\..\source\secondarycohom.h" />
     <ClInclude Include="..\..\source\tokenizer.h" />

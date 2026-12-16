@@ -20,10 +20,9 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
-#include <cstring>
-#include <fstream>
+#include <algorithm>
 #include <string>
-#include <stdlib.h>
+#include "lattice.h"
 #include "rationals.h"
 #include "main.h"
 #include "platform.h"
@@ -177,181 +176,39 @@ void CCohomology::GetMathematicaCohomologiesList(const vector<CCohomology> &coho
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void StringRemoveSpaces(string &stringIn)
+// General fallback for chambers where projection would require too many
+// inequalities, large intermediate values or too many integer slices.
+static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
+                             const i32vec64 &divisor, uint64_t &out)
 {
-	size_t pos = 0;
-	bool spacesLeft = true;
-
-	while (spacesLeft)
-	{
-		pos = stringIn.find(" ");
-		if(pos != string::npos)
-			stringIn.erase(pos, 1);
-		else
-			spacesLeft = false;
-	}
-}
-
-void CRationals::PrintPolyLibConstraintMatrix(const CInternalData &id, void *m)
-{
-    /* This function prints the equalities and inequalities encoded in a PolyLib matrix structure, 
-       which is used in the debug output at the highest verbose level. */
-
-    Matrix *Mat = (Matrix *) m;
-
-    char buf[128];
-    string tmp, cureqn, mathematica;
-    MSG_OUT("    Condition matrix has " << Mat->NbRows << " rows x " << Mat->NbColumns << " columns");
-    if ((Mat->NbRows > 0) && (Mat->NbColumns > 0))
+    const auto &coords = id.GetInternalCoordData();
+    const size_t n = coords.size(), r = id.GetNumGLSMch();
+    Matrix *P = Matrix_Alloc(unsigned(n + r), unsigned(n + 2));
+    if (!P)
     {
-        // Run through all rows of the matrix
-        for (unsigned int i=0; i<Mat->NbRows; i++)
-        {
-            safe_sprintf(buf, sizeof(buf), "        line %2d:   ", (int) i+1);
-            tmp = buf;
-
-			// Clear the current equation buffer
-			cureqn.clear();
-			if (i>0)
-				mathematica += ",";
-
-			// Check if we have an equality or inequality
-			if (Mat->p[i][0] == 0)
-            {
-                // equality
-                tmp += "eq:    ";
-                for (unsigned int j=1; j<Mat->NbColumns-1; j++)
-                {
-                    if (Mat->p[i][j] == 0)
-                        safe_sprintf(buf, sizeof(buf), "          ");
-                    else
-                    {
-                        if (Mat->p[i][j] == 1)
-                            safe_sprintf(buf, sizeof(buf), "+ %-7s ", id.GetInternalCoordData()[j-1].strName.c_str());
-                        else if (Mat->p[i][j] == -1)
-                            safe_sprintf(buf, sizeof(buf), "- %-7s ", id.GetInternalCoordData()[j-1].strName.c_str());
-                        else if (Mat->p[i][j] < 0)
-                            safe_sprintf(buf, sizeof(buf), "- %3ld*%-3s ", (long int) -Mat->p[i][j], id.GetInternalCoordData()[j-1].strName.c_str());
-                        else
-                            safe_sprintf(buf, sizeof(buf), "+ %3ld*%-3s ", (long int) Mat->p[i][j], id.GetInternalCoordData()[j-1].strName.c_str());
-                    }
-                    cureqn += buf;
-                }
-
-                safe_sprintf(buf, sizeof(buf), " == %3ld", -(long int) Mat->p[i][Mat->NbColumns-1]);
-                cureqn += buf;
-            }
-            else
-            {
-                // inquality
-                tmp += "ineq:  ";
-                for (unsigned int j=1; j<Mat->NbColumns-1; j++)
-                {
-                    if (Mat->p[i][j] == 0)
-                        safe_sprintf(buf, sizeof(buf), "          ");
-                    else
-                    {
-                        if (Mat->p[i][j] == 1)
-                            safe_sprintf(buf, sizeof(buf), "+ %-7s ", id.GetInternalCoordData()[j-1].strName.c_str());
-                        else if (Mat->p[i][j] == -1)
-                            safe_sprintf(buf, sizeof(buf), "- %-7s ", id.GetInternalCoordData()[j-1].strName.c_str());
-                        else if (Mat->p[i][j] < 0)
-                            safe_sprintf(buf, sizeof(buf), "- %3ld*%-3s ", (long int) -Mat->p[i][j], id.GetInternalCoordData()[j-1].strName.c_str());
-                        else
-                            safe_sprintf(buf, sizeof(buf), "+ %3ld*%-3s ", (long int) Mat->p[i][j], id.GetInternalCoordData()[j-1].strName.c_str());
-                    }
-                    cureqn += buf;
-                }
-
-                safe_sprintf(buf, sizeof(buf), " >= %3ld", -(long int) Mat->p[i][Mat->NbColumns-1]);
-                cureqn += buf;
-            }
-			
-			tmp += cureqn;
-
-			StringRemoveSpaces(cureqn);
-			mathematica += cureqn;
-
-            MSG_OUT(tmp);
-        }
-
-		tmp = "Reduce[{";
-		tmp += mathematica;
-		tmp += "},Integers]";
-		MSG_OUT("    Mathematica cmd:  " << tmp << "");
-    }
-}
-
-
-struct CountRationalsData {
-    const CInternalData &id;
-    const i32vec64 &TargetDivisor;
-    uint64_t &out;
-    uint64_t monomial;
-    bool bReturn;
-
-    CountRationalsData(const CInternalData &id, uint64_t monomial,
-                       const i32vec64 &divisor, uint64_t &out)
-        : id(id), TargetDivisor(divisor), out(out), monomial(monomial), bReturn(false) {}
-};
-
-
-void CountRationalFunctionsWorker(void *p_dat)
-{
-    /* This is the main function for the counting of rational functions. If practically serves
-       as the wrapper from our data format to the matrix input format required by the PolyLib. */
-
-	CountRationalsData *crd = (CountRationalsData *) p_dat;
-	if (!crd) { ERR_OUT("Internet pointer error in monomial counting worker."); return; }
-
-	const vector<InternalCoordData> &coords = crd->id.GetInternalCoordData();
-	size_t numCoords = crd->id.GetNumCoordinates();
-	size_t numGLSMch = crd->id.GetNumGLSMch();
-
-    // First we need to create a matrix in the PolyLib format
-    Matrix *P = Matrix_Alloc((unsigned int) (numCoords + numGLSMch), (unsigned int) (numCoords + 2));
-	if (!P) { crd->bReturn = false; ERR_OUT("Internal allocation error in monomial counting worker."); return; }
-    const size_t lastcol = numCoords + 2 - 1;
-
-    i32vec64 constraint_vals;
-    constraint_vals.Clear();
-    for (size_t j=0; j<numGLSMch; j++)
-        constraint_vals.x[j] = crd->TargetDivisor.x[j];
-
-    // Now insert the appropiate values and signs into the matrix elements
-    for (size_t i=0; i<numCoords; i++)
-    {
-        if (crd->monomial & coords[i].liVar)
-        {
-            // Coordinate is in denominator
-            for (size_t j=0; j<numGLSMch; j++)
-            {
-                value_set_si(P->p[j][i+1], - coords[i].GLSMch.x[j]);
-                constraint_vals.x[j] += coords[i].GLSMch.x[j];
-            }
-        }
-        else
-        {
-            // Coordinate is in nominator
-            for (size_t j=0; j<numGLSMch; j++)
-                value_set_si(P->p[j][i+1], coords[i].GLSMch.x[j]);
-        }
+        ERR_OUT("Could not allocate PolyLib constraints.");
+        return false;
     }
 
-    // The first column of the matrix selects the type of the condition
-    for (size_t j=0; j<numGLSMch; j++)
+    // Replace each strictly negative exponent by -1-x_i. PolyLib's
+    // equalities have the constant term in the final column.
+    for (size_t j = 0; j < r; ++j)
     {
-        // Coordinates are equalities, so zero the first column
+        int64_t rhs = divisor.x[j];
         value_set_si(P->p[j][0], 0);
-        // Put the final target charges in last column
-        value_set_si(P->p[j][lastcol], -constraint_vals.x[j]);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const bool negative = (support & coords[i].liVar) != 0;
+            const int32_t q = coords[i].GLSMch.x[j];
+            value_set_si(P->p[j][i+1], negative ? -q : q);
+            if (negative) rhs += q;
+        }
+        value_set_si(P->p[j][n+1], -rhs);
     }
-
-    // And finally we require the positivity condition on all variables
-    for (size_t i=0; i<numCoords; i++)
+    for (size_t i = 0; i < n; ++i)
     {
-        value_set_si(P->p[numGLSMch+i][0], 1);
-        value_set_si(P->p[numGLSMch+i][i+1], 1);
+        value_set_si(P->p[r+i][0], 1);
+        value_set_si(P->p[r+i][i+1], 1);
     }
 
     // A two-column context gives PolyLib a problem with no parameters.
@@ -360,7 +217,7 @@ void CountRationalFunctionsWorker(void *p_dat)
     {
         Matrix_Free(P);
         ERR_OUT("Could not allocate PolyLib context.");
-        return;
+        return false;
     }
     value_set_si(C->p[0][0], 1);
     value_set_si(C->p[0][1], 1);
@@ -373,7 +230,7 @@ void CountRationalFunctionsWorker(void *p_dat)
     if (!e)
     {
         WARN_OUT("Counting of the rationals erroneous - is your input geometry valid?");
-        return;
+        return false;
     }
 
     // Enumerate_NoParameters returns one constant polynomial with an integer
@@ -384,76 +241,33 @@ void CountRationalFunctionsWorker(void *p_dat)
     {
         Enumeration_Free(e);
         ERR_OUT("Invalid lattice-point count returned by PolyLib.");
-        return;
+        return false;
     }
-    crd->out = static_cast<uint64_t>(node->arr[0].x.n);
+    out = static_cast<uint64_t>(node->arr[0].x.n);
     Enumeration_Free(e);
-    crd->bReturn = true;
+    return true;
 }
 
-std::vector< std::pair<thread *, void *> > CRationals::WorkersList;
-
-//#define USE_MULTITHREADED_MONOMIAL_COUNTING
-// It appears that the PolyLib is NOT thread-safe (causing a weird kind of heap corruption), therefore for the moment we are stuck with a single-threaded evaluation of the rational counting... :-(
-
-#ifdef USE_MULTITHREADED_MONOMIAL_COUNTING
-
-bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
-{
-	CountRationalsData *crd = new CountRationalsData(id, monomial, TargetDivisor, out);
-	if (!crd)
-		return false; 
-
-	tthread::thread *t = new tthread::thread(CountRationalFunctionsWorker, (void*) crd);
-	WorkersList.push_back(make_pair(t, crd));
-
-	return true;
-}
-
-bool CRationals::WaitForAllWorkersFinish()
-{
-	while (WorkersList.size() > 0)
-	{
-		WorkersList[0].first->join();
-		if (!(((CountRationalsData *) WorkersList[0].second)->bReturn))
-			return false;
-		
-		delete WorkersList[0].second;  // free the thread data memory
-		delete WorkersList[0].first;   // delete the thread
-		WorkersList.erase(WorkersList.begin());
-	}
-	return true;
-}
-
-#else
-
-bool CRationals::CountRationalFctns(const CInternalData &id, uint64_t monomial, const i32vec64 &TargetDivisor, uint64_t &out)
-{
-	CountRationalsData crd(id, monomial, TargetDivisor, out);
-
-	CountRationalFunctionsWorker(&crd);
-
-	return crd.bReturn;
-}
-
-bool CRationals::WaitForAllWorkersFinish()
-{
-	return true;
-}
-
-#endif
 
 bool CRationals::ComputeCohomology(const CInternalData &id, CCohomology &result,
                                    const i32vec64 &divisor, bool dual)
 {
     // A denominator's lattice-point count is common to all its secondary
     // groups. Keep the two sets of counts separate for --checkserre.
+    const LatticeCounter counter(id, divisor);
+    size_t fallbacks = 0;
     for (auto &entry : result.monoms.monomials)
     {
         uint64_t &count = dual ? entry.second.nRationalsDual : entry.second.nRationals;
-        if (!CountRationalFctns(id, entry.first, divisor, count)) return false;
+        if (!counter.TryCount(entry.first, count))
+        {
+            ++fallbacks;
+            if (!CountWithPolyLib(id, entry.first, divisor, count)) return false;
+        }
     }
-    if (!WaitForAllWorkersFinish()) return false;
+    if (CCmdLineArguments::GetVerboseLevel() >= 2)
+        MSG_OUT("    " << result.monoms.monomials.size() - fallbacks
+                << " supports counted by projection, " << fallbacks << " by PolyLib");
 
     vector<uint64_t> dimensions(id.GetDimension() + 1, 0);
     for (const auto &entry : result.monoms.monomials)

@@ -7,6 +7,9 @@
     <ClCompile Include="..\..\source\tokenizer.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\source\lattice.cpp">
+      <Filter>Source files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\source\rationals.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
@@ -82,6 +85,9 @@
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\tokenizer.h">
+      <Filter>Source files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\source\lattice.h">
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\rationals.h">
