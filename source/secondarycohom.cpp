@@ -16,6 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <algorithm>
 #include <iomanip>
 #include <set>
 #include <unordered_map>
@@ -255,6 +256,23 @@ bool CSecondaryCohomology::Compute2ndCohomFromSequences(const CInternalData &id)
     size_t budget = 4096;
     vector<vector<Face> > faces;
     const bool induced = BuildFaces(id.GetSRgens(), id.GetCompleteUnion(), 0, faces, budget);
+
+    // A vertex incident to many faces removes a larger star. Order the
+    // vertices once, using fan-wide incidence as an inexpensive estimate.
+    vector<pair<size_t, uint64_t> > vertices;
+    if (induced)
+    {
+        for (const auto &coord : id.GetInternalCoordData())
+        {
+            size_t blocked = 0;
+            for (const auto &level : faces)
+                for (const auto &face : level)
+                    blocked += (face.blocked & coord.liVar) != 0;
+            vertices.emplace_back(blocked, coord.liVar);
+        }
+        sort(vertices.begin(), vertices.end());
+    }
+
     for (const auto &entry : sequences)
     {
         const uint64_t target = entry.first;
@@ -266,7 +284,13 @@ bool CSecondaryCohomology::Compute2ndCohomFromSequences(const CInternalData &id)
             // one vertex v. The augmented chains of that star are acyclic:
             // each face without v pairs with the same face with v added.
             // Quotienting them out leaves only faces that cannot add v.
-            const uint64_t v = target & -target;
+            uint64_t v = 0;
+            for (const auto &vertex : vertices)
+                if (target & vertex.second)
+                {
+                    v = vertex.second;
+                    break;
+                }
             basis.resize(faces.size());
             for (size_t k = 0; k < faces.size(); ++k)
                 for (const auto &f : faces[k])
