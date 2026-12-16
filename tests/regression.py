@@ -86,9 +86,18 @@ ambientcohom O(9,-6,-5,-3,2,-3,1,-4,1);
         source = (BIN / "P31SU8.in").read_text()
         result = self.compute(source, "--verbose1")
         self.assertIn("7468 supports, 57234 occupied bins, 369065 additions", result.stdout)
+        # Two supports in this fan exhibit the same cancellation and unequal
+        # multiplicities as the blowups. Change only the requested divisors.
+        source += """
+ambientcohom O(4,-1,-2,1,0,-1,0,0,0,1);
+ambientcohom O(4,-3,-2,0,0,-2,0,0,-1,-1);
+"""
         cached = self.compute(source, "--integrated")
         self.assertIn("Using monomial file", cached.stderr)
-        self.assertEqual(cached.stdout.strip(), "{True,{{1,0,0,0,0,0},{{0,1*1}}}}")
+        self.assertEqual(cached.stdout.strip(),
+                         "{True,{{1,0,0,0,0,0},{{0,1*1}}},"
+                         "{{0,1,1,0,0,0},{{1,1*s2*s3*s8*z},{2,1*s2*s3*s8*z}}},"
+                         "{{0,2,1,0,0,0},{{1,2*s2*s3*s6*x*z},{2,1*s2*s3*s6*x*z}}}}")
 
     def test_generator_limit(self):
         # Repeating the same generator leaves the ideal of P^1 unchanged.

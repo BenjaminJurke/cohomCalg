@@ -22,6 +22,23 @@ The first result for the trivial line bundle `O(0)` should be `(1, 0, 0)`. To ru
 
 To verify a download, save [SHA256SUMS](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/SHA256SUMS) alongside the archive. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash .\cohomcalg-windows-x64.zip -Algorithm SHA256` with the corresponding entry in `SHA256SUMS`.
 
+# How v0.40 speeds up the calculation
+
+The [SU(8) example](bin/P31SU8.in) has 39 Stanley–Reisner generators. Earlier versions visited all 549,755,813,888 subsets. The native solver now uses the algorithm developed for the WebAssembly version of cohomCalg.
+
+1. **Group selections by union and size.** When a new generator arrives, each entry contributes its count to one new selection size and union. For SU(8), 369,065 additions fill 57,234 entries across 7,468 distinct supports.
+2. **Compute every multiplicity.** For a negative support, the [secondary cohomology code](source/secondarycohom.cpp) restricts the fan to those vertices. Its reduced homology in degree `i-1` gives the multiplicity in degree `i`. The alternating sum from the union table checks the result. For fans with many faces, the solver can use the equivalent generator complex from v0.33.
+3. **Count the monomials.** The [lattice counter](source/lattice.cpp) eliminates variables with unit coefficients once per divisor. It projects inequalities and counts integer solutions as it restores the variables. The last coordinate contributes a whole interval at a time. PolyLib handles cases that exceed the counter's arithmetic or work limits.
+
+To time the full calculation in an extracted Linux release, run `./cohomcalg --nomonomfile --showtime examples/P31SU8.in`. The expected dimensions are `(1, 0, 0, 0, 0, 0)`. Use `--verbose1` to see the union counts or `--verbose2` for the breakdown by lattice counter. Existing v0.33 `.monoms` files remain compatible.
+
+The SU(8) fan also illustrates the v0.33 correction. Of its 4,472 supports with nonzero multiplicities, 168 contribute in two degrees. Append these requests to `P31SU8.in` to reproduce two examples from the [regression suite](tests/regression.py).
+
+```text
+ambientcohom O(4,-1,-2,1,0,-1,0,0,0,1);       % (0, 1, 1, 0, 0, 0)
+ambientcohom O(4,-3,-2,0,0,-2,0,0,-1,-1);     % (0, 2, 1, 0, 0, 0)
+```
+
 # Project history
 
 The algorithm for the computation of sheaf cohomologies for line bundles on toric varieties presented in [arXiv:1003.5217 [hep-th]](http://arxiv.org/abs/1003.5217) *"Cohomology of Line Bundles: A Computational Algorithm"* has been implemented in a convenient and high-performance C/C++ application called **cohomCalg**. The optional **cohomCalg Koszul** extension serves as a Mathematica 7 frontend and allows for the easy computation of hypersurface and complete intersection cohomologies, following the material presented in [arXiv:1010.3717 [hep-th]](http://arxiv.org/abs/1010.3717).
@@ -58,10 +75,11 @@ Run `make clean` before changing compilers or build flags. The [GitHub Actions w
 
 ## Publishing a release
 
-Pull requests, pushes to `master` and manual runs build and test all three targets and save the archives as workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.33` for `0.33`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Only after all three builds pass does it publish the archives and `SHA256SUMS` to GitHub Releases.
+Pull requests, pushes to `master` and manual runs build and test all three targets and save the archives as workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Only after all three builds pass does it publish the archives and `SHA256SUMS` to GitHub Releases.
 
 # Changelog
 
+* **v0.40** (December 2026) Replaced exhaustive subset traversal with sparse union counts, added induced fan homology and accelerated integer point counting. Preserved v0.33 cache and output formats.
 * **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.
 * **v0.32** (December 26, 2017): Replaced TinyThread++ by C++11 std::thread, Intel C++ 18.0 Windows binaries.
 * **v0.31d** (January 16, 2017): Several minor updates and corrections.
@@ -77,7 +95,7 @@ Pull requests, pushes to `master` and manual runs build and test all three targe
 
 # Known bugs & Shortcomings
 
-If you see `Counting of the rationals erroneous - is your input geometry valid?`, check the input geometry. In particular, linearly dependent GLSM charges can prevent PolyLib from counting lattice points. The computation uses fixed-width 64-bit integers, so very large counts or intermediate values can still overflow.
+The native program accepts up to 63 coordinates and 63 Stanley–Reisner generators. The number of distinct unions can still grow exponentially. If you see `Counting of the rationals erroneous - is your input geometry valid?`, check the input geometry and the independence of the GLSM charges. The computation uses fixed-width 64-bit integers, so very large counts or intermediate values can still overflow.
 
 
 # License & Proper Citation
