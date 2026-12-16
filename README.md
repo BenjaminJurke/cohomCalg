@@ -1,4 +1,5 @@
 # cohomCalg
+[![Build and release](https://github.com/BenjaminJurke/cohomCalg/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/BenjaminJurke/cohomCalg/actions/workflows/build.yml)
 [![GitHub release](https://img.shields.io/github/release/BenjaminJurke/cohomCalg.svg)](https://github.com/BenjaminJurke/cohomCalg/releases) [![GitHub issues](https://img.shields.io/github/issues/BenjaminJurke/cohomCalg.svg)](https://github.com/BenjaminJurke/cohomCalg/issues) [![GitHub license](https://img.shields.io/badge/license-GPL%203-lightgrey.svg)](https://raw.githubusercontent.com/BenjaminJurke/cohomCalg/master/LICENSE)
 
 > ![cohomCalg logo with Koszul extension](https://raw.githubusercontent.com/BenjaminJurke/cohomCalg/master/cohomCalg_koszul_logo.png)  
@@ -6,6 +7,20 @@
 > for line bundles on toric varieties.
 
 **Authors:** [Ralph Blumenhagen](http://wwwth.mpp.mpg.de/members/blumenha/), [Benjamin Jurke](https://benjaminjurke.com), Thorsten Rahn, Helmut Roschy
+
+# Download and run
+
+Starting with v0.33, you can download standalone executables and example inputs from [GitHub Releases](https://github.com/BenjaminJurke/cohomCalg/releases). Extract the archive for your system and open a terminal in the extracted `cohomcalg` directory.
+
+| Platform | Latest release | Run the projective plane example |
+| --- | --- | --- |
+| Linux x64 (Intel or AMD) | [cohomcalg-linux-x64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-linux-x64.tar.gz) | `./cohomcalg examples/CP2.in` |
+| Linux ARM64 (AArch64) | [cohomcalg-linux-arm64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-linux-arm64.tar.gz) | `./cohomcalg examples/CP2.in` |
+| Windows x64 | [cohomcalg-windows-x64.zip](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-windows-x64.zip) | `.\cohomcalg.exe examples\CP2.in` |
+
+The first result for the trivial line bundle `O(0)` should be `(1, 0, 0)`. To run a different calculation, pass the path to your own input file. You can move the executable on its own. The Linux builds link statically with musl. The Windows build uses only system DLLs included with Windows 10 and 11.
+
+To verify a download, save [SHA256SUMS](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/SHA256SUMS) alongside the archive. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash .\cohomcalg-windows-x64.zip -Algorithm SHA256` with the corresponding entry in `SHA256SUMS`.
 
 # Project history
 
@@ -15,16 +30,39 @@ About three months after the initial conjecture's preprint release, a proof of t
 
 The [full background story](https://benjaminjurke.com/academia-and-research/cohomcalg/) can be found here along with some simple examples.
 
-The source code is freely available under the GNU GPL v3 license terms. Furthermore, the implementation makes use of The Polyhedral Library (or [PolyLib](http://icps.u-strasbg.fr/polylib/) for short), which is available here under the same license.
-
 # Documentation
 
-A full documentation and several example input files are included in the cohomCalg download package, see "[manual.pdf](https://github.com/BenjaminJurke/cohomCalg/blob/master/manual.pdf)". Furthermore, you can [eMail us](mailto:mail@benjaminjurke.com?subject=cohomCalg) for technical support or other related questions. For ease of use the package includes pre-compiled binaries for Microsoft Windows both in 32- and 64-bit versions, with the latter being considerably faster.
+See the [v0.32 manual](manual.pdf) for the input format, command line options and mathematical background. For current build instructions and corrections, see below. The [example inputs](bin/) and optional [Mathematica Koszul extension](bin/cohomCalg%20Koszul%20extension%20v0.3.nb) are also available in this repository. The command line program works without Mathematica.
 
+For technical support or related questions, [email us](mailto:mail@benjaminjurke.com?subject=cohomCalg).
+
+# Building from source
+
+The repository includes [PolyLib](source/polylib_mod/README.md). On Linux, install GNU Make, GCC and G++. The regression tests use Python 3. Run these commands from the repository root.
+
+```sh
+make -j4
+make test
+./bin/cohomcalg bin/CP2.in
+```
+
+On Windows, open an [MSYS2](https://www.msys2.org/) UCRT64 terminal in the repository root.
+
+```sh
+pacman -S --needed make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
+make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" PYTHON=python test
+./bin/cohomcalg.exe bin/CP2.in
+```
+
+Run `make clean` before changing compilers or build flags. The [GitHub Actions workflow](.github/workflows/build.yml) shows how to reproduce the standalone builds.
+
+## Publishing a release
+
+Pull requests, pushes to `master` and manual runs build and test all three targets and save the archives as workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.33` for `0.33`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Only after all three builds pass does it publish the archives and `SHA256SUMS` to GitHub Releases.
 
 # Changelog
 
-* **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits.
+* **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.
 * **v0.32** (December 26, 2017): Replaced TinyThread++ by C++11 std::thread, Intel C++ 18.0 Windows binaries.
 * **v0.31d** (January 16, 2017): Several minor updates and corrections.
 * **v0.31c** (January 14, 2017): Minor update due to GCC 6.2 compatibility issues, recompiled Windows binaries.
@@ -39,14 +77,14 @@ A full documentation and several example input files are included in the cohomCa
 
 # Known bugs & Shortcomings
 
-Certain invalid input data is at the moment not safely handled by the PolyLib. For the moment, the crash situation is circumvented in a Quick&Dirty manner. In such cases you will see a message like `Counting of the rationoms errorneous - is your input geometry valid?` in those cases, which caused the original release version to crash. So far, all such cases could be traced back to bad input data. Further implementation-related shortcomings are explained in the manual.
+If you see `Counting of the rationals erroneous - is your input geometry valid?`, check the input geometry. In particular, linearly dependent GLSM charges can prevent PolyLib from counting lattice points. The computation uses fixed-width 64-bit integers, so very large counts or intermediate values can still overflow.
 
 
 # License & Proper Citation
 
-As mentioned, the entire package is published under the GNU GPL v3 License, as required by the included PolyLib. This means that any derivative work also has to be published under the GPL v3 License or an equivalent license. The package contains a small text file "Proper Citation.txt" providing a BibTeX entry for cohomCalg, which you can use if you use the program in your work. 
+cohomCalg is distributed under the [GNU GPL v3](LICENSE). The bundled [PolyLib](https://icps.u-strasbg.fr/polylib/) 6.01 is distributed under the [MIT license](source/polylib_mod/COPYING).
 
-Or you can simply **Copy&Paste the following BibTeX snippet** provided for convenience:
+If you use cohomCalg in your work, please cite the algorithm and program using [Proper Citation.txt](Proper%20Citation.txt) or the following BibTeX entries.
 
 
 ```tex
