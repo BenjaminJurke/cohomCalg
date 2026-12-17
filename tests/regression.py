@@ -67,6 +67,18 @@ class CohomologyTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(),
                          "{True,{{0,2,1,0},{{1,2*a*b*c*g*i},{2,1*a*b*c*g*i}}}}")
 
+    def test_del_pezzo_manual_examples(self):
+        # The same three isolated vertices give a factor of two for one
+        # rationom in the first example and six in the equivariant example.
+        source = (BIN / "dP3.in").read_text().split("ambientcohom O(")[0]
+        source += """
+ambientcohom O(-3,-1,-1,-1);
+ambientcohom O(-5,-1,-1,-1);
+"""
+        result = self.compute(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.stdout.strip(),
+                         "{True,{{0,2,0},{{1,2*u1*u2*u3}}},{{0,12,0},{{1,2*u1*u2*u3}}}}")
+
     def test_su7_and_serre_dual(self):
         # The supplied fan with a Cartier divisor and its Serre dual.
         source = (BIN / "P31SU7.in").read_text().split("ambientcohom O(")[0]
@@ -86,18 +98,22 @@ ambientcohom O(9,-6,-5,-3,2,-3,1,-4,1);
         source = (BIN / "P31SU8.in").read_text()
         result = self.compute(source, "--verbose1")
         self.assertIn("7468 supports, 57234 occupied bins, 369065 additions", result.stdout)
-        # Two supports in this fan exhibit the same cancellation and unequal
-        # multiplicities as the blowups. Change only the requested divisors.
+        # The first pair tests divisorial sheaves. The second pair realizes
+        # cancellation and unequal factors with Cartier classes in the manual.
         source += """
 ambientcohom O(4,-1,-2,1,0,-1,0,0,0,1);
 ambientcohom O(4,-3,-2,0,0,-2,0,0,-1,-1);
+ambientcohom O(-1,0,2,-1,0,1,-1,0,1,0);
+ambientcohom O(4,0,-2,1,1,-2,1,0,0,-1);
 """
         cached = self.compute(source, "--integrated")
         self.assertIn("Using monomial file", cached.stderr)
         self.assertEqual(cached.stdout.strip(),
                          "{True,{{1,0,0,0,0,0},{{0,1*1}}},"
                          "{{0,1,1,0,0,0},{{1,1*s2*s3*s8*z},{2,1*s2*s3*s8*z}}},"
-                         "{{0,2,1,0,0,0},{{1,2*s2*s3*s6*x*z},{2,1*s2*s3*s6*x*z}}}}")
+                         "{{0,2,1,0,0,0},{{1,2*s2*s3*s6*x*z},{2,1*s2*s3*s6*x*z}}},"
+                         "{{0,1,1,0,0,0},{{1,1*s1*s4*s7*s8*v1},{2,1*s1*s4*s7*s8*v1}}},"
+                         "{{15,2,1,0,0,0},{{0,1*1},{1,2*s2*s3*s6*x*z},{2,1*s2*s3*s6*x*z}}}}")
 
     def test_generator_limit(self):
         # Repeating the same generator leaves the ideal of P^1 unchanged.

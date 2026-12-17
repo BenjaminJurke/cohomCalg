@@ -1,0 +1,87 @@
+#import "style.typ": *
+#part("Reference")
+
+= Install or build from source <build>
+#lead[The executable is self-contained. The example inputs, this manual and the optional notebook can be used independently of the compiler toolchain.]
+
+== Choose a release
+#link(repo + "/releases")[GitHub Releases] provides the platform archives. The Linux executables are statically linked with musl. The Windows executable uses system DLLs. Extract the archive before running a program. To verify a download on Linux, put `SHA256SUMS` beside the downloaded files and run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash -Algorithm SHA256` on each file with its entry.
+
+#tab((1.42fr,1.3fr), ([Archive], [Platform]),
+  [`cohomcalg-linux-x64.tar.gz`], [Linux on Intel or AMD x86-64],
+  [`cohomcalg-linux-arm64.tar.gz`], [Linux on AArch64],
+  [`cohomcalg-windows-x64.zip`], [Windows x64],
+)
+In an extracted archive, inputs are in `examples/`. In a source checkout, inputs and the notebook are in `bin/`. From the repository root, replace `./cohomcalg examples/CP2.in` with `./bin/cohomcalg bin/CP2.in`.
+
+== Linux
+Install GNU Make, GCC and G++. The test suite also needs Python 3. The source tree includes the C code for PolyLib.
+```
+make -j4
+make test
+./bin/cohomcalg bin/CP2.in
+```
+
+== Windows
+Use an MSYS2 UCRT64 terminal at the repository root.
+```
+pacman -S --needed make mingw-w64-ucrt-x86_64-gcc \
+  mingw-w64-ucrt-x86_64-python
+make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" \
+  PYTHON=python test
+./bin/cohomcalg.exe bin/CP2.in
+```
+
+Run `make clean` before changing compilers or build flags. The default build and the native test suite do not require Typst or Mathematica.
+
+#note[Build this manual.][From the same source tree use `make manual` with Typst 0.15.1. The output is `dist/cohomcalg-manual.pdf`. With the veraPDF command line program installed, `make check-manual` builds and validates the PDF/A-2u file.]
+
+#pagebreak()
+= Versions and verification <versions>
+#lead[cohomCalg, pronounced “cohom-calc”, began as a Mathematica script in 2010. The mathematical algorithm, the native program and the Koszul notebook have distinct histories.]
+
+#tab((0.93fr, 2.85fr), ([Milestone], [Change]),
+  [v0.04 · Mar 2010], [First public Mathematica script, archived in `old/cohomcalg-script-v004/`.],
+  [v0.11 · May 2010], [First public C++ implementation.],
+  [v0.12–0.13 · 2010], [Maintenance updates and the compact integration interface.],
+  [v0.21 · Oct 2010], [Mathematica Koszul extension.],
+  [v0.31 · May 2011], [Multicore traversal and additional bundle routines. Later updates addressed compiler compatibility.],
+  [v0.32 · Dec 2017], [Standard C++ threads. The earlier LaTeX manual describes this implementation.],
+  [v0.33 · Dec 2026], [Signed boundaries recover all surviving degrees. Counts above 32 bits are preserved. Updated PolyLib and standalone release builds.],
+  [v0.40 · Dec 2026], [Sparse union tables, induced homology and projection with integer lifting. The v0.33 cache format remains usable.],
+)
+
+== What has been checked
+The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. The following independent checks were also carried out for the v0.40 revision `c8469a6`.
+
+- Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
+- Direct enumeration of integer exponents agreed on 33 requests. A separate set of 10,318 comparisons used projective spaces, products, weighted examples and del Pezzo surfaces.
+- Temporary builds exercised the generator complex and the PolyLib counting path separately. Both passed the native regression suite.
+
+#note[Interpreting these checks.][The totals count supports separately for each input. A support with no matching exponent contributes nothing to a given twist. These numbers measure the test coverage. They cannot establish an error rate for older studies or rule out overflow on other inputs.]
+
+#pagebreak()
+= Citation and further reading <cite>
+Please cite both the algorithm paper and the software, including the version used. The file `Proper Citation.txt` contains BibTeX entries. For calculations on subvarieties, also cite the applications paper and describe assumptions on any undetermined maps.
+
+== Algorithm and software
+Ralph Blumenhagen, Benjamin Jurke, Thorsten Rahn and Helmut Roschy. _Cohomology of Line Bundles: A Computational Algorithm._ Journal of Mathematical Physics *51*, 103525 (2010). #link("https://doi.org/10.1063/1.3501132")[doi:10.1063/1.3501132] · #arxiv("1003.5217").
+
+*cohomCalg package* (#version). High-performance line bundle cohomology computation. #link(repo)[github.com/BenjaminJurke/cohomCalg]
+
+== Proofs, applications and geometry
++ Thorsten Rahn and Helmut Roschy. _Cohomology of Line Bundles: Proof of the Algorithm._ Journal of Mathematical Physics *51*, 103520 (2010). #arxiv("1006.2392").
++ Shin-Yao Jow. _Cohomology of toric line bundles via simplicial Alexander duality._ #arxiv("1006.0780").
++ Ralph Blumenhagen, Benjamin Jurke, Thorsten Rahn and Helmut Roschy. _Cohomology of Line Bundles: Applications._ #arxiv("1010.3717").
++ Ralph Blumenhagen, Benjamin Jurke and Thorsten Rahn. _Computational Tools for Cohomology of Toric Varieties._ #arxiv("1104.1187").
++ Thomas W. Grimm, Sven Krause and Timo Weigand. _F-Theory GUT Vacua on Compact Calabi-Yau Fourfolds._ #arxiv("0912.3524").
++ Michele Rossi and Lea Terracini. _Embedding the Picard group inside the class group: the case of $QQ$-factorial complete toric varieties._ #arxiv("1803.01612").
+
+== Credits and contact
+Benjamin Jurke developed the C++ core and Thorsten Rahn the Koszul extension in collaboration with Ralph Blumenhagen and Helmut Roschy. The original authors thank Jim Halverson for bug reports, Fabian Rühle for Mathematica compatibility feedback, Alois Kabelschacht for distribution support and Doug Torrance for improvements and Debian packaging.
+
+#tab((1fr, 1.65fr), ([Contact], [Address]),
+  [Native program], [#link("mailto:mail@benjaminjurke.com")[mail\@benjaminjurke.com]],
+  [Koszul extension], [#link("mailto:thorsten.rahn@gmail.com")[thorsten.rahn\@gmail.com]],
+)
+#caption[cohomCalg is distributed under the GNU GPL v3. The bundled PolyLib 6.01 is distributed under the MIT license. See `LICENSE` and the license notices supplied with the software. Mathematica and Windows are trademarks of their respective owners.]

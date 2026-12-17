@@ -74,14 +74,17 @@ def main():
             shutil.copy2(ROOT / "tools/licenses" / file, package / "licenses")
         command = r".\cohomcalg.exe examples\CP2.in" if windows else "./cohomcalg examples/CP2.in"
         ref = args.tag or os.environ.get("GITHUB_SHA", "master")
+        project = "https://github.com/BenjaminJurke/cohomCalg"
+        manual = (f"{project}/releases/download/{args.tag}/cohomcalg-manual.pdf"
+                  if args.tag else f"{project}/tree/{ref}/manual")
         (package / "README.txt").write_text(
             f"cohomCalg {version} for {args.target}\n\n"
             "Extract the archive and open a terminal in this directory.\n"
             f"Run the projective plane example with\n\n    {command}\n\n"
             "The executable can also be used on its own. See Proper Citation.txt\n"
             "for citation information and LICENSE and licenses/ for license terms.\n\n"
-            "Source, manual and optional Koszul extension\n"
-            f"https://github.com/BenjaminJurke/cohomCalg/tree/{ref}\n",
+            f"User manual\n{manual}\n\n"
+            f"Source and optional Koszul extension\n{project}/tree/{ref}\n",
             encoding="utf-8",
         )
         output = ROOT / "dist" / f"cohomcalg-{args.target}"

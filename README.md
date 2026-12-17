@@ -32,12 +32,14 @@ The [SU(8) example](bin/P31SU8.in) has 39 Stanley–Reisner generators. Earlier 
 
 To time the full calculation in an extracted Linux release, run `./cohomcalg --nomonomfile --showtime examples/P31SU8.in`. The expected dimensions are `(1, 0, 0, 0, 0, 0)`. Use `--verbose1` to see the union counts or `--verbose2` for the breakdown by lattice counter. Existing v0.33 `.monoms` files remain compatible.
 
-The SU(8) fan also illustrates the v0.33 correction. Of its 4,472 supports with nonzero multiplicities, 168 contribute in two degrees. Append these requests to `P31SU8.in` to reproduce two examples from the [regression suite](tests/regression.py).
+The SU(8) fan also illustrates the v0.33 correction. Of its 4,472 supports with nonzero multiplicities, 168 contribute in two degrees. Append these two line bundle requests to `P31SU8.in` to see equal and unequal multiplicities in the [regression suite](tests/regression.py).
 
 ```text
-ambientcohom O(4,-1,-2,1,0,-1,0,0,0,1);       % (0, 1, 1, 0, 0, 0)
-ambientcohom O(4,-3,-2,0,0,-2,0,0,-1,-1);     % (0, 2, 1, 0, 0, 0)
+ambientcohom O(-1,0,2,-1,0,1,-1,0,1,0);       % (0, 1, 1, 0, 0, 0)
+ambientcohom O(4,0,-2,1,1,-2,1,0,0,-1);       % (15, 2, 1, 0, 0, 0)
 ```
+
+The program accepts divisor classes without checking the Cartier condition. On the ordinary SU(8) toric variety with the supplied grading, the second charge, the sum of charges 3–6 and the sum of charges 3–10 must all be even for a line bundle. The manual derives this test and also covers the two earlier examples with odd second charge as divisorial sheaves.
 
 # Project history
 
@@ -49,7 +51,9 @@ The [full background story](https://benjaminjurke.com/academia-and-research/coho
 
 # Documentation
 
-See the [v0.32 manual](manual.pdf) for the input format, command line options and mathematical background. For current build instructions and corrections, see below. The [example inputs](bin/) and optional [Mathematica Koszul extension](bin/cohomCalg%20Koszul%20extension%20v0.3.nb) are also available in this repository. The command line program works without Mathematica.
+Look for **`cohomcalg-manual.pdf`** alongside the platform archives on [GitHub Releases](https://github.com/BenjaminJurke/cohomCalg/releases), or get the `cohomcalg-manual` artifact from a successful [workflow run](https://github.com/BenjaminJurke/cohomCalg/actions/workflows/build.yml). The illustrated manual covers input and output, the mathematics, changes since v0.32 and the [Mathematica Koszul extension](bin/cohomCalg%20Koszul%20extension%20v0.3.nb). The native program and [example inputs](bin/) work without Mathematica.
+
+The [Typst manual](manual/manual.typ) is the maintained edition. The [2017 PDF](manual.pdf) and [LaTeX source](manual/latex_source/) document v0.32.
 
 For technical support or related questions, [email us](mailto:mail@benjaminjurke.com?subject=cohomCalg).
 
@@ -73,9 +77,17 @@ make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" PYTHON=python test
 
 Run `make clean` before changing compilers or build flags. The [GitHub Actions workflow](.github/workflows/build.yml) shows how to reproduce the standalone builds.
 
+## Building the manual
+
+Run `make manual` from the repository root with [Typst 0.15.1](https://github.com/typst/typst/releases/tag/v0.15.1). This produces `dist/cohomcalg-manual.pdf` in [PDF/A-2u](https://typst.app/docs/reference/pdf/#pdf-a) format. All figures are drawn in Typst. The build reads the version from [source/main.cpp](source/main.cpp) and the [four-blowup example](tests/blowups.in) directly.
+
+The manual builds offline and embeds all fonts. Typst supplies Libertinus Serif and New Computer Modern Math. The repository includes [Libertinus Mono 7.051](https://github.com/alerque/libertinus/releases/tag/v7.051) for code under the [SIL Open Font License](manual/fonts/OFL.txt).
+
+Run `make check-manual` to compile and validate the PDF with the [veraPDF CLI](https://docs.verapdf.org/cli/validation/). CI uses veraPDF 1.30.4. Set `TYPST` or `VERAPDF` to select executables outside your path. To reproduce the CI timestamp, use `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) make manual`. The native build and tests require neither tool.
+
 ## Publishing a release
 
-Pull requests, pushes to `master` and manual runs build and test all three targets and save the archives as workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Only after all three builds pass does it publish the archives and `SHA256SUMS` to GitHub Releases.
+Pull requests, pushes to `master` and manual runs build and test all three targets and validate the manual. The archives and the PDF are saved as separate workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Publication requires all three builds and the PDF/A check to pass. The release includes the three archives, the validated `cohomcalg-manual.pdf` and `SHA256SUMS` covering all four files.
 
 # Changelog
 

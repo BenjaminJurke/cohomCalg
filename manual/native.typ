@@ -1,0 +1,173 @@
+#import "style.typ": *
+#import "figures.typ": lattice, surface
+#part("The command line program")
+
+= Your first calculation <start>
+#lead[Given a toric variety $X$ and a divisor class $D$, cohomCalg computes the dimensions of the sheaf cohomology groups of $cal(O)_X (D)$. Each request returns a vector in order from $h^0$ to $h^(dim X)$.]
+
+== Run a packaged example
+Choose an archive from #link(repo + "/releases")[GitHub Releases], extract it and open a terminal in the resulting `cohomcalg` directory. Keep the `examples` directory beside the executable for the commands in this manual.
+
+#tab((1.1fr, 2fr), ([Platform], [Command]),
+  [Linux x64 or ARM64], [`./cohomcalg examples/CP2.in`],
+  [Windows x64, PowerShell], [`.\cohomcalg.exe examples\CP2.in`],
+)
+
+The projective plane has three coordinates, each of charge 1. Its one forbidden set consists of all three coordinates. The file asks for eleven twists, beginning with the trivial line bundle. Here are the first five results.
+
+#tab((0.9fr, 1fr, 2.4fr), ([Twist $k$], [$(h^0,h^1,h^2)$], [How to read it]),
+  [$0$], [$(1,0,0)$], [The constants give one global section.],
+  [$-1$ and $-2$], [$(0,0,0)$], [All three groups vanish.],
+  [$-3$], [$(0,0,1)$], [The canonical bundle is dual to the first case under Serre duality.],
+  [$-4$], [$(0,0,3)$], [The dual twist $+1$ has three linear forms.],
+)
+
+== Add a request without editing the file
+```
+./cohomcalg --in="ambientcohom O(2);" examples/CP2.in
+```
+The new result comes last. Its six global sections are the six quadratic monomials in three variables. The final vector is $(6,0,0)$. Quote the whole argument so that the shell passes the parentheses and the final semicolon to the program.
+
+#lattice
+
+#note[Scope.][The executable computes on the ambient toric variety. For a hypersurface, a complete intersection or a vector bundle, see the Koszul extension on #see(<notebook>). On singular spaces check that a class defines a line bundle as explained on #see(<cartier>).]
+
+#pagebreak()
+= Write a complete input file <firstfile>
+#lead[The first del Pezzo surface $"dP"_1$ is the blowup of $PP^2$ at a point. It gives a small example with two independent charges and three different kinds of cohomology.]
+
+Save the following as `surface.in`. Each `vertex` gives the name of a homogeneous coordinate and one column of the charge matrix. Each product in the Stanley–Reisner ideal names coordinates that may not vanish simultaneously.
+
+```
+% Four coordinates, two independent charges
+vertex u1 | GLSM: (1,0);
+vertex u2 | GLSM: (1,0);
+vertex u3 | GLSM: (1,1);
+vertex u4 | GLSM: (0,1);
+srideal [u1*u2, u3*u4];
+
+monomialfile off;
+ambientcohom O(0,0);
+ambientcohom O(-2,0);
+ambientcohom O(-3,-2);
+```
+
+```
+./cohomcalg --checkserre surface.in
+```
+
+#surface
+
+== Read the answer
+Four coordinates minus two charge rows give dimension two. Every output vector therefore has three entries. With `--checkserre` the program also computes the dual twists and checks their dimensions in reverse order.
+
+#tab((0.95fr, 1fr, 2.3fr), ([Class $D$], [Result], [A representative]),
+  [$(0,0)$], [$(1,0,0)$], [The constant $1$],
+  [$(-2,0)$], [$(0,1,0)$], [$1/(u_1 u_2)$ in $H^1$],
+  [$(-3,-2)$], [$(0,0,1)$], [$1/(u_1 u_2 u_3 u_4)$ in $H^2$],
+)
+
+The canonical class is minus the sum of the four columns, $K_X=(-3,-2)$. The first and last requests are a Serre pair. The middle request has dual class $(-1,-2)$, the first request in the distributed `dP1.in`.
+
+#caption[The distributed file also records ray vectors and Picard labels. The shortened syntax above supplies all the data used in the computation.]
+
+#pagebreak()
+= Input language <syntax>
+Input consists of case-sensitive statements terminated by `;`. Spaces, tabs and line breaks may separate tokens. In a file, `%` starts a comment that extends to the end of the line. Leave comments out of `--in` arguments.
+
+== Coordinates and charges
+```
+vertex u1 | GLSM: (1,0);
+vertex u1 = (1,1) | PIC: H | GLSM: (1,0);
+```
+These are alternative declarations of the same coordinate. Use one of them. A name starts with a letter and continues with letters or digits. Names must be unique. Each `GLSM` tuple must have the same length $r$. The optional ray vector and `PIC` label are parsed and discarded. Changing them does not change the calculation.
+
+== The Stanley–Reisner ideal
+```
+srideal [u1*u2, u3*u4];
+```
+Declare the coordinates first. Supply exactly one `srideal` statement. List each minimal set of rays lying in no common cone as a square-free product, separating generators with commas. For instance `u1*u2` forbids the pair, while `u1*u2*u3` alone still permits each of its pairs.
+
+== Divisors and intermediate files
+```
+ambientcohom O(-2,0);
+monomialfile "surface.monoms";
+```
+Write an uppercase letter `O` and $r$ signed integer charges for each divisor. Include at least one request. The optional `monomialfile` statement takes a quoted path or the word `off`. Use it at most once. See #see(<cache>) for reuse across requests.
+
+== Limits in the native parser
+#tab((1.2fr, 1.9fr), ([Quantity], [Allowed values]),
+  [Coordinates and SR generators], [At most 63 of each],
+  [Charges per coordinate], [From 1 to $n-1$ for $n$ coordinates],
+  [Each charge or twist component], [From $-1,048,576$ to $+1,048,576$ inclusive],
+  [Requests and file length], [Up to 1,024 requests and fewer than 10,000 lines],
+)
+#caption[The parser checks syntax and sizes. It assumes that the charges are independent and describe the specified fan. It cannot certify completeness, smoothness or the Cartier property.]
+
+#pagebreak()
+= Command line reference <options>
+```
+cohomcalg [options] [inputfile] [> outputfile]
+```
+Put the filename last. If opening it fails, the program tries appending `.in`. The shell handles output redirection. On Linux, use `./cohomcalg` to run the executable in the current directory. With no arguments or `--help` the program prints a usage summary.
+
+#tab((1.05fr, 2.75fr), ([Option], [Effect]),
+  [`--in="..."`], [Append statements after the file or supply all input directly. Combine additions into one argument. Only the last `--in` is retained.],
+  [`--nomonomfile`], [Disable both reading and writing the intermediate file.],
+  [`--checkserre`], [Count the Serre dual and check the reversed vector.],
+  [`--noreduction`], [Accepted for compatibility. It has no effect since v0.33.],
+  [`--hideinput`], [Suppress the echo of the geometry and requests.],
+  [`--showtime`], [Report timing for the two stages even for short runs.],
+  [`--showbits`], [Include internal coordinate masks in diagnostic listings.],
+  [`--integrated`], [Emit compact results for external programs. See #see(<output>).],
+  [`--mathematica`], [Print additional assignments for the historical script.],
+  [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
+  [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
+  [`--maxcohoms=N`], [Set a request limit. In v0.40, explicit values above 64 fail even though the default is 1,024. Omit it for larger batches.],
+)
+
+== Diagnostic levels
+The last of `--hideinput` and the `--verbose` settings wins. Higher levels include lower ones. For a fresh trace, add `--nomonomfile`.
+
+#tab((1.05fr, 2.75fr), ([Option], [Additional output]),
+  [`--verbose1`], [Union statistics on a fresh run, factors and rationom counts.],
+  [`--verbose2`], [Full factor list and numbers of supports counted by each method.],
+  [`--verbose3`], [Secondary sequences left after the single-degree cases.],
+  [`--verbose4`], [All secondary sequences before that simplification.],
+  [`--verbose5`], [Same listings as level 4 in v0.40.],
+  [`--verbose6`], [Progress messages for the secondary computation.],
+)
+
+#pagebreak()
+= Read results from another program <output>
+#lead[Normal output reports one dimension vector per request. With `--integrated` the native program writes a single Wolfram-style expression to standard output. Progress and diagnostics go to standard error.]
+
+== Decode one result
+For the geometry and single request on #see(<blowups>), the complete response is
+```
+{True,{{0,1,1,0},{{1,1*a*b*c*g},{2,1*a*b*c*g}}}}
+```
++ The first item, `True`, indicates success. Each remaining item is one request, in input order. For a batch, read one item per request.
++ The first list inside a request is the vector of final dimensions. Here $h^1=h^2=1$.
++ Its second list contains pairs of the form `{degree,factor*support}`. The product records each denominator variable once. The empty support appears as `1`. The same product may occur in multiple degrees. Keep both records.
+
+The factor is a multiplicity *per matching Laurent monomial*. The number of such monomials is absent from the compact format. For example, on $PP^1$ with twist 2 the program returns
+```
+{True,{{3,0},{{0,1*1}}}}
+```
+The factor is one. All three global sections have empty denominator. Use `--verbose1` in a separate run to see individual counts.
+
+== A robust calling convention
+Pass arguments as separate strings. This Python example checks the process status and the success prefix before handing the result to a parser.
+
+```
+import subprocess
+
+run = subprocess.run(
+    ["./cohomcalg", "--integrated", "--checkserre", "surface.in"],
+    capture_output=True, text=True, check=True,
+)
+if not run.stdout.startswith("{True,"):
+    raise ValueError(run.stderr or run.stdout)
+```
+#note("Check both streams.", warn: true)[An error may produce `{False,"..."}` or leave stdout empty. Treat a nonzero exit as a failure. Integrated mode suppresses verbose listings and timings. Combining it with `--mathematica` adds text before the result.]

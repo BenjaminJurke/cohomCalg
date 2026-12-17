@@ -11,6 +11,44 @@ permissions:
   contents: read
 
 jobs:
+  manual:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: Build and validate PDF/A manual
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Typst and veraPDF
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o typst.tar.xz \
+            https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz
+          echo 'a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c  typst.tar.xz' | sha256sum --check
+          tar -xf typst.tar.xz
+          echo "$PWD/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+          curl -fsSL --retry 3 -o vera.zip \
+            https://software.verapdf.org/releases/1.30/verapdf-greenfield-1.30.4-installer.zip
+          echo '04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23  vera.zip' | sha256sum --check
+          unzip -q vera.zip
+          echo "INSTALL_PATH=$PWD/verapdf" > install.properties
+          java -jar verapdf-greenfield-1.30.4/verapdf-izpack-installer-1.30.4.jar -options install.properties
+          echo "$PWD/verapdf" >> "$GITHUB_PATH"
+
+      - name: Compile the manual and check PDF/A-2u conformance
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) make check-manual
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cohomcalg-manual
+          path: dist/cohomcalg-manual.pdf
+          if-no-files-found: error
+          compression-level: 0
+
   build:
     if: github.event_name != 'push' || !github.event.deleted
     name: Build and test ${{ matrix.target }}
@@ -68,7 +106,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    needs: build
+    needs: [build, manual]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -81,14 +119,20 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Checksum and publish the tested archives
+      - name: Checksum and publish the tested archives and manual
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(cohomcalg-linux-x64.tar.gz cohomcalg-linux-arm64.tar.gz cohomcalg-windows-x64.zip)
+          assets=(
+            cohomcalg-linux-x64.tar.gz
+            cohomcalg-linux-arm64.tar.gz
+            cohomcalg-windows-x64.zip
+            cohomcalg-manual.pdf
+          )
           sha256sum "${assets[@]}" > SHA256SUMS
+          project="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "cohomCalg $GITHUB_REF_NAME" --generate-notes \
-            --notes "See the [changelog]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#changelog) for details." \
+            --notes "[User manual (PDF/A)]($project/releases/download/$GITHUB_REF_NAME/cohomcalg-manual.pdf) · [Changelog]($project/blob/$GITHUB_REF_NAME/README.md#changelog)" \
             "${assets[@]}" SHA256SUMS
