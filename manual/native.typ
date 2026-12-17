@@ -123,7 +123,7 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--mathematica`], [Print additional assignments for the historical script.],
   [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
-  [`--maxcohoms=N`], [Set a request limit. In v0.40, explicit values above 64 fail even though the default is 1,024. Omit it for larger batches.],
+  [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
 )
 
 == Diagnostic levels
@@ -134,7 +134,7 @@ The last of `--hideinput` and the `--verbose` settings wins. Higher levels inclu
   [`--verbose2`], [Full factor list and numbers of supports counted by each method.],
   [`--verbose3`], [Secondary sequences left after the single-degree cases.],
   [`--verbose4`], [All secondary sequences before that simplification.],
-  [`--verbose5`], [Same listings as level 4 in v0.40.],
+  [`--verbose5`], [Same listings as level 4.],
   [`--verbose6`], [Progress messages for the secondary computation.],
 )
 

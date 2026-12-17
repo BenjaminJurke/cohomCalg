@@ -91,6 +91,7 @@ Pull requests, pushes to `master` and manual runs build and test all three targe
 
 # Changelog
 
+* **v0.41** (December 2026) Fixed two aborts on malformed input, which is now reported as a syntax error: an unknown command at the start of the input, and input ending inside an `srideal` list. Fixed the syntax error excerpt reading past the end of the input. The `srideal` list now requires a closing bracket and `*` between coordinate names. Fixed `--maxcohoms` rejecting values above 64 instead of 1,024, and the duplicate coordinate error not showing the name. Added the illustrated Typst manual to the release files.
 * **v0.40** (December 2026) Replaced exhaustive subset traversal with sparse union counts, added induced fan homology and accelerated integer point counting. Preserved v0.33 cache and output formats.
 * **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.
 * **v0.32** (December 26, 2017): Replaced TinyThread++ by C++11 std::thread, Intel C++ 18.0 Windows binaries.

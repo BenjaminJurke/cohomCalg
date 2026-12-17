@@ -162,22 +162,27 @@ void CInputFile::HandleSyntaxError(size_t iCommandNumber, const char *pCmdStart,
     /* In case the parsing functions stumble upon some unexpected input, this function handles
        a properly formatted output of the command line indicating where the error was raised. */
 
+    // The excerpts are cut from a copy, which ends with the input. An error at the last
+    // characters of the input therefore shows no data from behind the terminating zero.
+    const string strRemainingInput(pCmdStart);
     if (iErrOffset < 0)
         iErrOffset = 0;
+    if ((size_t) iErrOffset > strRemainingInput.length())
+        iErrOffset = (ptrdiff_t) strRemainingInput.length();
 
     string error_line;
     ptrdiff_t error_line_offset;
     if (iErrOffset > 45)
     {
         // If the error comes up at a late character in the line, shorten
-        error_line.assign(pCmdStart, 16);
+        error_line = strRemainingInput.substr(0, 16);
         error_line.append("  ...  ");
-        error_line.append(pCmdStart + iErrOffset - 15, 30);
+        error_line.append(strRemainingInput.substr(iErrOffset - 15, 30));
         error_line_offset = 16 + 7 + 15;
     }
     else
     {
-        error_line.assign(pCmdStart, iErrOffset + 15);
+        error_line = strRemainingInput.substr(0, iErrOffset + 15);
         error_line_offset = iErrOffset;
     }
 
@@ -229,7 +234,7 @@ bool CInputFile::ParseVertexCommand(CTokenizer &tok)
     pair< map< string, vector<int32_t> >::iterator, bool> newcoord = mCoords.insert(pair<string, vector<int32_t> >(strCoordName, GLSMranged));
     if (newcoord.second == false)
     {
-        ERR_OUT("Double vertex name '" << str << "' used.");
+        ERR_OUT("Double vertex name '" << strCoordName << "' used.");
         return false;
     }
 
@@ -341,14 +346,26 @@ bool CInputFile::ParseSRidealCommand(CTokenizer &tok)
     if (!tok.GetNextToken().GetSymbol(c)) return false;
     if (c != '[') return false;
 
-    // Work through the array of Stanley-Reisner generators
-    while (tok.GetNextToken().GetWord(str))
+    // Work through the array of Stanley-Reisner generators. The list may be empty or end with a comma.
+    for (;;)
     {
+        const CToken &first = tok.GetNextToken();
+        if (!first.GetWord(str))
+        {
+            // Anything but a coordinate name has to close the list
+            if (!first.GetSymbol(c)) return false;
+            if (c != ']') return false;
+            break;
+        }
+
         vec.clear();
 
         // Read in a single SR generator
-        while (tok.GetNextToken().GetSymbol(c))
+        for (;;)
         {
+            // Each coordinate name is followed by '*', ',' or ']'
+            if (!tok.GetNextToken().GetSymbol(c)) return false;
+
             // Check if the variable is in the list of coordinates
             if (mCoords.find(str) == mCoords.end())
             {
@@ -385,8 +402,7 @@ bool CInputFile::ParseSRidealCommand(CTokenizer &tok)
 
         vSRideal.push_back(vec);
 
-        if (c == ']') break;
-        if (c != ',') return false;
+        if (c == ']') break;    // Otherwise a ',' was read and another generator or the end of the list follows
     }
 
     if (!tok.GetNextToken().GetSymbol(c)) return false;
@@ -554,6 +570,7 @@ bool CInputFile::ParseInput(const char *pInputData)
     while (token.GetWord(strCommandWord))
     {
         ptrdiff_t iCmdOffset = token.GetInputOffset();
+        const size_t iCmdToken = tok.GetCurTokenIndex();
         numCmds++;
 
         if (strCommandWord.compare("vertex") == 0)
@@ -611,7 +628,12 @@ bool CInputFile::ParseInput(const char *pInputData)
         // Check if there were some problems in the current run
         if (!bResult)
         {
-            HandleSyntaxError(numCmds, pInputData + iCmdOffset, tok.GetPrevToken().GetInputOffset() - iCmdOffset);
+            // Mark the token that was read last. A command that was rejected before any
+            // of its tokens was read is marked at its first word.
+            ptrdiff_t iErrOffset = 0;
+            if (tok.GetCurTokenIndex() != iCmdToken)
+                iErrOffset = tok.GetLastToken().GetInputOffset() - iCmdOffset;
+            HandleSyntaxError(numCmds, pInputData + iCmdOffset, iErrOffset);
             return false;
         }
 

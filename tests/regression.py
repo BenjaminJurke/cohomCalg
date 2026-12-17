@@ -221,6 +221,60 @@ ambientcohom O(0,0,0);
         self.assertIn("number of GLSM charges", result.stderr)
         self.assertTrue(result.stdout.startswith("{False,"))
 
+    def syntax_error(self, source, command, excerpt, column):
+        result = self.invoke(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, '{False,"Invalid input data"}')
+        lines = result.stderr.splitlines()
+        at = lines.index(f"ERROR: Syntax error in input file, command no. {command}:")
+        self.assertEqual(lines[at + 1:at + 3], [excerpt, " " * column + "^"])
+        return result.stderr
+
+    def test_syntax_errors(self):
+        vertices = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\n"
+        request = "ambientcohom O(0);\n"
+        # An unknown command is marked at its first word. Before v0.41 this
+        # ended the program abnormally at the start of the input.
+        stderr = self.syntax_error("foo;\n" + vertices + "srideal [a*b];\n" + request, 1, "foo;", 0)
+        self.assertIn("Unrecognized command 'foo'", stderr)
+        self.syntax_error(vertices + "foo;\n", 3, "foo;", 0)
+        # Input that ends inside a command is marked at its end. The excerpt
+        # stops there as well.
+        self.syntax_error(vertices + "srideal [a*b,", 3, "srideal [a*b,", 13)
+        self.syntax_error(vertices + "srideal [a*b];\nambientcohom O(0", 4, "ambientcohom O(0", 16)
+        # A generator list needs '*' between names and a closing bracket.
+        self.syntax_error(vertices + "srideal [a*b, a b];\n" + request, 3, "srideal [a*b, a b];", 16)
+        self.syntax_error(vertices + "srideal [a*b, ;;\n" + request, 3, "srideal [a*b, ;;", 14)
+        stderr = self.syntax_error(vertices + "vertex a | GLSM: (1);\n", 3, "vertex a | GLSM: (1);", 7)
+        self.assertIn("Double vertex name 'a' used.", stderr)
+        # A comma before the closing bracket remains valid.
+        self.assertEqual(self.dimensions(vertices + "srideal [a*b,];\n" + request), [[1, 0]])
+
+    def test_truncated_input(self):
+        # Each prefix and suffix of a valid input is either computed or
+        # rejected with a message. None may end the program abnormally.
+        source = "vertex a|GLSM:(1);vertex b|GLSM:(1);srideal [a*b];ambientcohom O(-2);"
+        for cut in range(len(source) + 1):
+            for part in (source[:cut], source[cut:]):
+                result = self.invoke(part, "--integrated", "--nomonomfile")
+                self.assertIn(result.returncode, (0, 1), part)
+                self.assertNotIn("\0", result.stderr, part)
+                expected = "{True,{{0,1}," if part == source else "{False,"
+                self.assertTrue(result.stdout.startswith(expected), part)
+
+    def test_request_limit_option(self):
+        source = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\n"
+        source += "ambientcohom O(0);\nambientcohom O(1);\n"
+        for limit in (2, 65, 1024):
+            self.compute(source, "--nomonomfile", f"--maxcohoms={limit}")
+        result = self.invoke(source, "--nomonomfile", "--maxcohoms=1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Maximum allowed number of 1 requested cohomologies exceeded.", result.stderr)
+        for limit in (0, 1025):
+            result = self.invoke(source, "--nomonomfile", f"--maxcohoms={limit}")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"Invalid value '{limit}' in --maxcohoms option, must be 1..1024", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

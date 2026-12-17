@@ -191,7 +191,7 @@ CohomologyOf["EndMonadBundle", P111113, data, "Verbose5"]
 ```
 
 == Interpret unresolved parameters
-An exact fragment $0 arrow.r A arrow.r B limits(arrow.r.long)^f C arrow.r E arrow.r 0$ determines
+An exact fragment $0 arrow.r A arrow.r B arrow.r C arrow.r E arrow.r 0$ with middle map $f colon B arrow.r C$ determines
 $ dim A = dim B - op("rank") f, quad dim E = dim C - op("rank") f. $
 Even if $dim B$ and $dim C$ are known, the rank of $f$ can remain undetermined. The ambiguity may depend on the chosen defining sections or bundle maps.
 

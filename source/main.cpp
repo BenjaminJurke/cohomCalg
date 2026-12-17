@@ -32,7 +32,7 @@ using namespace std;
 
 
 #define APP_NAME      "cohomCalg"
-#define APP_VERSION   "0.40"
+#define APP_VERSION   "0.41"
 #define APP_AUTHOR    "author: Benjamin Jurke (mail@benjaminjurke.com)" << std::endl << "    Based on the algorithm detailed in arXiv:1003.5217"
 #define APP_PLATFORM  APP_TARGET_OS << " " << APP_ARCH
 
@@ -316,7 +316,7 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
 				string tmp = argv[i];
 				tmp.erase(0, 12);
 				int maxcohoms = atoi(tmp.c_str());
-				if ((maxcohoms < 1) || (maxcohoms > HARD_MAX_VERTICES)) { ERR_OUT("Invalid value '" << maxcohoms << "' in --maxcohoms option, must be 1.." << HARD_MAX_COHOMS); return false; }
+				if ((maxcohoms < 1) || (maxcohoms > HARD_MAX_COHOMS)) { ERR_OUT("Invalid value '" << maxcohoms << "' in --maxcohoms option, must be 1.." << HARD_MAX_COHOMS); return false; }
 				bMaxCohoms = true; iMaxCohoms = maxcohoms; 
 				continue; 
 			}

@@ -114,7 +114,8 @@ class CTokenizer
     const char *pInputLine;
     const char *pCurChar;
     std::vector<CToken> vTokens;
-    size_t iCurToken;
+    size_t iCurToken;       // The token that is read next
+    size_t iLastToken;      // The token that was read last
 
   private:
     // Internal functions for reading tokens
@@ -134,8 +135,8 @@ class CTokenizer
     inline size_t  GetCurTokenIndex() const           { return iCurToken; };
     inline const CToken &GetToken(size_t index) const { return vTokens.at(index); };
     inline const CToken &GetCurToken() const          { return GetToken(iCurToken); };
-    inline const CToken &GetNextToken()               { return GetToken(iCurToken++); };      // Note that GetNextToken POST-increments,
-    inline const CToken &GetPrevToken()               { return GetToken(--iCurToken); };        // whereas GetPrevToken PRE-decrements!
+    inline const CToken &GetLastToken() const         { return GetToken(iLastToken); };       // The token most recently returned by GetNextToken
+    const CToken &GetNextToken();
 
     bool GetIntegerList(std::vector<int64_t> &out_list, char cBeginDelim = '(', char cSeperator = ',', char cEndDelim = ')');
 

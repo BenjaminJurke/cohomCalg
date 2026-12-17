@@ -141,7 +141,20 @@ void CTokenizer::Clear()
     pInputLine = NULL;
     pCurChar = NULL;
     iCurToken = 0;
+    iLastToken = 0;
     vTokens.clear();
+}
+
+const CToken &CTokenizer::GetNextToken()
+{
+    /* Returns the current token and advances to the following one. The END token closes every
+       token list and is returned again by each further call. A parsing function that keeps
+       reading after the end of the input therefore stays inside the list. */
+
+    iLastToken = iCurToken;
+    if (iCurToken + 1 < vTokens.size())
+        iCurToken++;
+    return GetToken(iLastToken);
 }
 
 
@@ -330,6 +343,7 @@ bool CTokenizer::TokenizeInputString(const string &input)
 
     // Set the current token to start
     iCurToken = 0;
+    iLastToken = 0;
 
     // Clear the "critical" variables for safety
     pInputLine = NULL;
