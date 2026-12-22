@@ -82,7 +82,7 @@ class CToken
     friend        bool operator!=(const CToken &lhs, const CToken &rhs);
     friend inline bool operator==(const CToken &lhs, const CToken &rhs) { return (!(lhs != rhs)); };
 
-    // Type and control structures retrival
+    // Type and control structures retrieval
     inline MyTokenType WhatType() const  
         { return tkType; };
     inline bool      IsEndToken() const     
@@ -90,7 +90,7 @@ class CToken
     inline ptrdiff_t GetInputOffset() const 
         { return iInputOffset; }
 
-    // Data retrival
+    // Data retrieval
     inline bool GetSymbol(char &cSymbol) const
          { if (tkType == TOKEN_SYMBOL)  { cSymbol = symbol;   return true; } return false; };
     inline bool GetWord(std::string &strWord) const

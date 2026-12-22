@@ -22,16 +22,17 @@ class CohomologyTests(unittest.TestCase):
         self.input = Path(directory.name) / "case.in"
 
     def invoke(self, source, *options, leaks=False):
-        self.input.write_text(source)
+        self.input.write_text(source, encoding="utf-8")
         env = dict(os.environ)
         if leaks:
             env["ASAN_OPTIONS"] = env.get("ASAN_OPTIONS", "") + ":detect_leaks=0"
         result = subprocess.run(
             [str(EXE), "--checkserre", *options, self.input.name],
-            cwd=self.input.parent, capture_output=True, text=True, env=env,
+            cwd=self.input.parent, capture_output=True, encoding="utf-8", env=env,
+            timeout=300,  # an endless calculation should not look like a slow machine
         )
         # Crashes and sanitizer reports lead to other exit codes.
-        self.assertIn(result.returncode, (0, 1), result.stderr)
+        self.assertIn(result.returncode, (0, 1), source + "\n" + result.stderr)
         return result
 
     def compute(self, source, *options):
@@ -132,10 +133,16 @@ ambientcohom O(9,-6,-5,-3,2,-3,1,-4,1);
 
     def test_su8_union_table(self):
         # The 39 generators describe 2**39 subsets. Check the actual work
-        # directly so the regression is independent of CPU speed.
+        # directly so the regression is independent of CPU speed. The ideal
+        # splits, because v2*v3*v4 has no coordinate in common with the rest.
         source = (BIN / "P31SU8.in").read_text()
-        result = self.compute(source, "--verbose1")
-        self.assertIn("7468 supports, 57234 occupied bins, 369065 additions", result.stdout)
+        result = self.compute(source, "--verbose2")
+        self.assertIn("12 coordinates, 38 SR generators, 3734 unions in 45759 steps", result.stdout)
+        self.assertIn("3 coordinates, 1 SR generators, 2 unions in 1 steps", result.stdout)
+        self.assertIn("The 4472 contributing monomials to the 5-dimensional variety are:", result.stdout)
+        # The list for the request does not go through all supports for these numbers.
+        headings = re.findall(r"H\^\d\(X\) has (\d+) contributing", result.stdout)
+        self.assertEqual(headings, ["1", "1159", "1160", "1160", "1159", "1"] * 2)
         # The first pair tests divisorial sheaves. The second pair realizes
         # cancellation and unequal factors with Cartier classes in the manual.
         source += """
@@ -225,42 +232,393 @@ ambientcohom O(0,0);
         self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*1,\s*0,\s*0\s*\)")
 
     def test_polylib_overflow(self):
-        # P^1 x ... x P^1 in a basis whose inverse has entries up to 10**20.
-        # The uncaught PolyLib exception used to abort the program.
-        rows = [[int(i == j) + 100000 * int(i == j + 1) for i in range(5)] for j in range(5)]
-        charges = [",".join(str(row[i]) for row in rows) for i in range(5)]
-        source = "".join(f"vertex {v}{i} | GLSM: ({q});\n" for i, q in enumerate(charges) for v in "ab")
-        source += "srideal [" + ",".join(f"a{i}*b{i}" for i in range(5)) + "];\nambientcohom O(0,0,0,0,0);\n"
+        # P^1 with two chains of coordinates that are solved for one after the
+        # other. Their exponents c = f reach 8.75 * 10**14, and only a + b = 2
+        # leaves a choice. The uncaught PolyLib exception used to abort the
+        # program instead of giving an error or the answer (3, 0).
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in (
+            ("a", "1,0,0,0,0,0,0"), ("b", "1,0,0,0,0,0,0"), ("c", "1048576,-1,0,0,0,0,0"),
+            ("d", "0,488619,-1,0,0,0,0"), ("e", "0,0,688773,1,0,0,0"), ("f", "-1048576,0,0,0,-1,0,0"),
+            ("g", "0,0,0,0,488619,-1,0"), ("h", "0,0,0,0,0,688773,1")))
+        source += "srideal [a*b];\nambientcohom O(2,-169634,-93848,2600,-169634,-93848,2600);\n"
         # The jump out of PolyLib leaks its memory. No other test may leak.
         result = self.invoke(source, "--integrated", "--nomonomfile", leaks=True)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
         self.assertIn("ERROR: Arithmetic overflow while counting the rationals.", result.stderr)
-        # Smaller charges give the same geometry without overflow.
-        self.assertEqual(self.dimensions(source.replace("100000", "1000")), [[1, 0, 0, 0, 0, 0]])
+
+    def simplex(self, *weights):
+        names = [f"x{i:02d}" for i in range(len(weights))]
+        return "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip(names, weights)) + f"srideal [{'*'.join(names)}];\n"
+
+    def test_large_degrees(self):
+        # The number of monomials ranges up to 10**16, so no method that visits
+        # them or all but one of their exponents can finish.
+        for n, degrees in ((3, (999, 100000)), (7, (50, 300)), (10, (30,)), (33, (3, 34))):
+            source = self.simplex(*[1] * (n + 1)) + "".join(f"ambientcohom O({d});\n" for d in degrees)
+            self.assertEqual(self.dimensions(source), [[math.comb(n + d, n)] + [0] * n for d in degrees])
+        # Generating function for weights without a unit pivot in most subsets.
+        weights = (2, 3, 5, 7)
+        numbers = [1] + [0] * 5000
+        for q in weights:
+            for d in range(q, len(numbers)):
+                numbers[d] += numbers[d - q]
+        degrees = [*range(40), 997, 4999, 5000]
+        source = self.simplex(*weights)
+        source += "".join(f"ambientcohom O({d});\nambientcohom O({-sum(weights) - d});\n" for d in degrees)
+        self.assertEqual(self.dimensions(source),
+                         [row for d in degrees for row in ([numbers[d], 0, 0, 0], [0, 0, 0, numbers[d]])])
+
+    def test_dimensions_beyond_64_bits(self):
+        # The last degree that fits is part of the previous test.
+        for n, d in ((34, 34), (62, 200), (9, 1000)):
+            with self.subTest(n=n, degree=d):
+                result = self.invoke(self.simplex(*[1] * (n + 1)) + f"ambientcohom O({d});\n",
+                                     "--integrated", "--nomonomfile")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("ERROR: Cohomology dimension exceeds the 64-bit range.", result.stderr)
+                self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
+
+    def projective_spaces(self, *dimensions):
+        """The product of projective spaces with one charge for each."""
+        source, gens = "", []
+        for k, n in enumerate(dimensions):
+            charges = ",".join(str(int(j == k)) for j in range(len(dimensions)))
+            names = [f"v{k}x{i}" for i in range(n + 1)]
+            source += "".join(f"vertex {v} | GLSM: ({charges});\n" for v in names)
+            gens.append("*".join(names))
+        return source + f"srideal [{','.join(gens)}];\n"
+
+    def test_products_beyond_64_bits(self):
+        # Each factor fits, but the product does not.
+        source = self.projective_spaces(20, 20) + "ambientcohom O(40,40);\n"
+        result = self.invoke(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("exceeds the 64-bit range", result.stderr)
+        # A factor without any solution decides, whatever the size of the other.
+        source = self.projective_spaces(34, 1) + "ambientcohom O(34,-1);\n"
+        self.assertEqual(self.dimensions(source), [[0] * 36])
+        # Each contribution to H^1 fits, but the sum does not.
+        surface = "vertex a | GLSM: (1,0);\nvertex b | GLSM: (1,0);\nvertex c | GLSM: (0,1);\nvertex d | GLSM: (5,1);\n"
+        source = self.power(surface + "srideal [a*b,c*d];", 2) + "ambientcohom O(187500,75000,187500,75000);\n"
+        result = self.invoke(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("exceeds the 64-bit range", result.stderr)
+
+    def power(self, source, copies):
+        """The product of several copies of a geometry with one block of charges for each."""
+        rows = re.findall(r"vertex (\w+).*GLSM:\s*\(([-0-9, ]+)\)", source)
+        zero = ["0"] * len(rows[0][1].split(","))
+        ideal = re.search(r"srideal \[(.*?)\]", source, re.S)[1]
+        lines, gens = [], []
+        for k in range(copies):
+            for name, charges in rows:
+                blocks = zero * k + charges.split(",") + zero * (copies - 1 - k)
+                lines.append(f"vertex {name}k{k} | GLSM: ({','.join(blocks)});\n")
+            gens.append(re.sub(r"\w+", lambda name: f"{name[0]}k{k}", ideal))
+        return "".join(lines) + f"srideal [{','.join(gens)}];\n"
+
+    def test_count_beyond_64_bits_in_polylib(self):
+        # A tower of P^1 bundles with large charges. PolyLib used to return the
+        # first dimension modulo 2^64.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdef", (
+            "0,0,1", "0,1,0", "1,0,0", "-1000000,0,1", "-1000000,1,0", "1,0,0"))) + "srideal [a*d,b*e,c*f];\n"
+
+        def sections(x, y):
+            # The sum of 10**6 * (i + j) + 1 for 0 <= i <= x and 0 <= j <= y
+            return (x + 1) * (y + 1) * (10**6 * (x + y) // 2 + 1)
+
+        self.assertGreater(sections(39, 10**6), 2**64)
+        result = self.invoke(source + "ambientcohom O(0,39,1000000);\n", "--integrated", "--nomonomfile", leaks=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertRegex(result.stderr, "ERROR: (Arithmetic overflow|Cohomology dimension exceeds)")
+        # This twist also leads to an empty matrix in PolyLib, which used to add
+        # an offset to its null pointer. Only a sanitizer reports that.
+        result = self.compute(source + "ambientcohom O(0,3,200);\n", "--nomonomfile", "--verbose2")
+        self.assertRegex(result.stdout, r"[1-9]\d* by PolyLib")
+        self.assertRegex(result.stdout, rf"dim H\^i.*= \({sections(3, 200)},\s*0,\s*0,\s*0 \)")
+
+    def test_products(self):
+        # The four copies have 34**4 supports with nonzero multiplicities.
+        surface = (BIN / "dP3.in").read_text().split("ambientcohom O(")[0]
+        charges = [(0, 0, 0, 0), (-3, -1, -1, -1), (-5, -1, -1, -1), (2, 1, 0, 0), (-3, 1, 1, -2)]
+        source = surface + "".join(f"ambientcohom O{q};\n" for q in charges)
+        single = dict(zip(charges, self.dimensions(source)))
+        source = self.power(surface, 4)
+        expected = []
+        for choice in ((0, 0, 0, 0), (1, 2, 1, 2), (2, 2, 2, 2), (3, 1, 0, 4), (4, 3, 2, 1)):
+            source += f"ambientcohom O({','.join(str(x) for k in choice for x in charges[k])});\n"
+            total = [1]
+            for k in choice:
+                row = single[charges[k]]
+                total = [sum(total[i] * row[d - i] for i in range(len(total)) if 0 <= d - i < len(row))
+                         for d in range(len(total) + len(row) - 1)]
+            expected.append(total)
+        self.assertEqual(self.dimensions(source), expected)
+        self.assertIn([0, 0, 0, 0, 2 * 2 * 12 * 12, 0, 0, 0, 0], expected)
+
+        # Listing or saving all combinations would take longer than the calculation.
+        result = self.compute(source, "--verbose2")
+        self.assertIn(f"The {34**4} contributing monomials are the products of one monomial", result.stdout)
+        self.assertEqual(result.stdout.count(f"The {34**4} contributing monomials to the 8-dimensional"), len(expected))
+        self.assertIn(f"No monomial file is written for the {34**4} combinations", result.stderr)
+        self.assertFalse(self.input.with_suffix(".in.monoms").exists())
+
+    def test_products_of_factors_in_two_degrees(self):
+        # Two ways to reach degree three have to be added.
+        blowups = (HERE / "blowups.in").read_text()
+        charges = re.search(r"ambientcohom O\((.*?)\)", blowups)[1]
+        single = self.dimensions(blowups)[0]
+        self.assertEqual(single, [0, 1, 1, 0])
+        source = self.power(blowups, 2) + f"ambientcohom O({charges},{charges});\n"
+        self.assertEqual(self.dimensions(source), [[0, 0, 1, 2, 1, 0, 0]])
+
+    def test_repeated_partial_counts(self):
+        # Counts are only looked up if all remaining bounds agree. The names
+        # determine the order of the coordinates, on which each case depends.
+        for columns, ideal, twist, expected in (
+            ("q0 1,4;V9 1,-1;y83 0,1;a1994 0,1;H 0,1;c1 0,1;M5a 1,-1", "q0*V9*M5a,y83*a1994*H*c1", "7,-10",
+             [0, 0, 0, 37590, 0, 0]),
+            ("a20 0,3,-1;b20 -1,6,-4;z 0,2,-1;z2 -1,13,-8;Y10 -3,30,-19;a11 -1,9,-6;z11 0,2,-1;b 0,2,-1;Y1 -1,9,-6;"
+             "Y11 0,2,-1", "z*z11*b*Y11,z2*a11*Y1,a20*b20*Y10", "-15,165,-103", [269983, 0, 0, 12549, 0, 0, 0, 0]),
+            ("a 1,0,0;b 1,0,0;c 1,0,0;d 1,0,0;e 0,1,0;f 0,1,0;g -1,1,1;h -2,0,1;i -2,-2,1", "a*b*c*d,e*f,g*h*i",
+             "-1,7,6", [75488, 0, 0, 0, 0, 0, 0]),
+        ):
+            source = "".join("vertex {} | GLSM: ({});\n".format(*column.split()) for column in columns.split(";"))
+            source += f"srideal [{ideal}];\nambientcohom O({twist});\n"
+            with self.subTest(ideal=ideal):
+                self.assertEqual(self.dimensions(source), [expected])
+
+    def test_long_directions(self):
+        # P^1 bundles over a surface. Going through the values of the two long
+        # directions one by one takes about 10**10 steps.
+        source = "".join(f"vertex x{i} | GLSM: ({q});\n" for i, q in enumerate((
+            "0,1,0,0,1", "1,0,0,0,0", "0,1,0,1,0", "1,-1,1,0,0", "0,1,0,0,0", "1,-1,0,0,0", "0,0,1,0,0",
+            "0,0,0,1,0", "0,0,0,0,1")))
+        source += "srideal [x0*x8,x0*x4,x2*x4,x2*x7,x8*x7,x5*x1,x3*x6];\nambientcohom O(5,202460,2,125190,134910);\n"
+        self.assertEqual(self.dimensions(source), [[228428976815, 0, 0, 0, 0]])
+
+    def test_rounding_of_bounds(self):
+        source = self.simplex(1, 2, 2) + "ambientcohom O(5);\nambientcohom O(-10);\n"
+        self.assertEqual(self.dimensions(source), [[6, 0, 0], [0, 0, 6]])
+
+    def test_product_cache(self):
+        # Files contain all combinations, as in earlier versions.
+        surface = (BIN / "dP3.in").read_text().split("ambientcohom O(")[0]
+        source = self.power(surface, 2) + "ambientcohom O(-5,-1,-1,-1,2,1,0,0);\n"
+        expected = self.compute(source, "--integrated")
+        cache = self.input.with_suffix(".in.monoms")
+        saved = cache.read_bytes()
+        entries = saved.split()
+        self.assertEqual(entries[5 + 18], b"%d" % 34**2)
+        cached = self.compute(source, "--integrated")
+        self.assertIn("Using monomial file", cached.stderr)
+        self.assertEqual(cached.stdout, expected.stdout)
+        # The last entry is the support with all coordinates in degree four. It
+        # has to agree with the lists of the two factors.
+        self.assertEqual(entries[-5:-1], [b"%d" % (2**12 - 1), b"1", b"4", b"1"])
+        for position, value in ((-2, b"2"), (-3, b"3"), (-5, b"%d" % (2**12 - 2))):
+            with self.subTest(position=position):
+                changed = entries[:]
+                changed[position] = value
+                cache.write_bytes(b" ".join(changed))
+                result = self.compute(source, "--integrated")
+                self.assertNotIn("Using monomial file", result.stderr)
+                self.assertEqual(result.stdout, expected.stdout)
+                self.assertEqual(cache.read_bytes(), saved)
+        # A missing combination
+        changed = entries[:-5] + entries[-1:]
+        changed[5 + 18] = b"%d" % (34**2 - 1)
+        cache.write_bytes(b" ".join(changed))
+        self.assertNotIn("Using monomial file", self.compute(source, "--integrated").stderr)
+        self.assertEqual(cache.read_bytes(), saved)
+
+    def test_blown_up_surfaces(self):
+        # Blow up P^2 at a torus-fixed point after the other. Restricted to the
+        # negative support, the polygon of the fan has one component for each
+        # arc. More than 16 generators select the calculation with faces.
+        cones, squares = [0, 1, 2], {0: 1, 1: 1, 2: 1}
+        columns = [[1], [1], [1]]
+        for step in (0, 2, 1, 4, 3, 0, 7, 5, 9):
+            n = len(columns)
+            i, j = cones[step], cones[(step + 1) % n]
+            cones.insert(step + 1, n)
+            squares[i], squares[j], squares[n] = squares[i] - 1, squares[j] - 1, -1
+            for k in range(n):
+                columns[k].append(int(k in (i, j)))
+            columns.append([0] * len(columns[0]))
+            columns[n][-1] = -1
+        n = len(columns)
+        position = {ray: k for k, ray in enumerate(cones)}
+        source = "".join(f"vertex x{k:02d} | GLSM: ({','.join(map(str, q))});\n" for k, q in enumerate(columns))
+        pairs = [(i, j) for i in range(n) for j in range(i) if (position[i] - position[j]) % n not in (1, n - 1)]
+        source += "srideal [" + ",".join(f"x{i:02d}*x{j:02d}" for i, j in pairs) + "];\n"
+
+        def product(a, b):
+            return sum(a[i] * (squares[i] * b[i] + b[cones[position[i] - 1]] + b[cones[(position[i] + 1) % n]])
+                       for i in range(n))
+
+        divisors = [[(5 * i * i + 3 * i * k + k * k) % 9 - 4 for i in range(n)] for k in range(12)]
+        for a in divisors:
+            source += f"ambientcohom O({','.join(str(sum(x * q[j] for x, q in zip(a, columns))) for j in range(n - 2))});\n"
+        result = self.compute(source, "--nomonomfile", "--verbose1")
+        # All subsets except for the n*(n-1) arcs have a nonzero group.
+        self.assertIn(f"{n} coordinates, {len(pairs)} SR generators, ", result.stdout)
+        self.assertIn(f"The {2**n - n * (n - 1)} contributing monomials to the 2-dimensional", result.stdout)
+        dimensions = self.dimensions(source)
+        # Riemann-Roch gives the alternating sum, D(D-K)/2 + 1.
+        for a, (h0, h1, h2) in zip(divisors, dimensions):
+            self.assertEqual(h0 - h1 + h2, 1 + product(a, [x + 1 for x in a]) // 2)
+        self.assertTrue(any(h1 > 1 for h0, h1, h2 in dimensions))
+
+    def test_threads(self):
+        source = (BIN / "P31SU7.in").read_text().split("ambientcohom O(")[0]
+        for k in range(40):
+            source += f"ambientcohom O({','.join(str((k * k + 5 * k * j + j * j * j) % 11 - 5) for j in range(9))});\n"
+        for options in (["--integrated"], ["--verbose2"]):
+            # Runs of more than a second also print their time.
+            expected = self.compute(source, "--nomonomfile", *options).stdout.split("\n\nApplication run took")[0]
+            for threads in (1, 2, 7, 256):
+                with self.subTest(threads=threads, options=options):
+                    result = self.compute(source, "--nomonomfile", *options, f"--threads={threads}")
+                    self.assertEqual(result.stdout.split("\n\nApplication run took")[0], expected)
+
+    def test_threads_with_polylib(self):
+        # The coefficients require PolyLib, which only one thread can use.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcd", ["1,50000"] * 2 + ["50000,1"] * 2))
+        source += "srideal [a*b,c*d];\n"
+        degrees = [(a, b) for a in range(-3, 4) for b in range(-3, 4)]
+        source += "".join(f"ambientcohom O({a + 50000 * b},{50000 * a + b});\n" for a, b in degrees)
+        expected = []
+        for a, b in degrees:
+            row = [0, 0, 0]
+            row[(a < 0) + (b < 0)] = abs((a + 1) * (b + 1))
+            expected.append(row)
+        result = self.compute(source, "--nomonomfile", "--verbose2", "--threads=8")
+        self.assertRegex(result.stdout, r"[1-9]\d* by PolyLib")
+        found = re.findall(r"dim H\^i.* = \(([0-9, ]+)\)", result.stdout)
+        self.assertEqual([list(map(int, row.split(","))) for row in found], expected)
+
+    def test_threads_after_an_error(self):
+        # This is not a complete fan, so that all requests but the first one fail
+        # the duality check. The first of them decides about the message.
+        source = "vertex a | GLSM: (1,0);\nvertex b | GLSM: (1,1);\nvertex c | GLSM: (0,1);\nsrideal [b*c];\n"
+        source += "ambientcohom O(-1,-1);\n" + "".join(f"ambientcohom O({d},0);\n" for d in range(2, 40))
+        listing = self.invoke(source, "--nomonomfile", "--verbose2").stdout
+        self.assertEqual(listing.count("by projection"), 4, listing)
+        for threads in (1, 8):
+            result = self.invoke(source, "--nomonomfile", "--integrated", f"--threads={threads}")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
+            self.assertEqual(result.stderr.count("ERROR:"), 1, result.stderr)
+            self.assertIn("ERROR: Serre duality check failed for H^i(A; O(   2,   0 ))", result.stderr)
+            result = self.invoke(source, "--nomonomfile", "--verbose2", f"--threads={threads}")
+            self.assertEqual(result.stdout, listing)
+
+    def test_ideal_exceeds_dimension(self):
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcd", ("1,0,0", "1,0,1", "0,1,0", "0,1,1")))
+        result = self.invoke(source + "srideal [a*b,c*d];\nambientcohom O(0,0,0);\n", "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("does not fit the dimension", result.stderr)
+
+    def test_verbose_lists(self):
+        source = (BIN / "dP3.in").read_text().split("ambientcohom O(")[0] + "ambientcohom O(-5,-1,-1,-1);\n"
+        output = self.compute(source, "--nomonomfile", "--verbose3").stdout
+        self.assertIn("There are 24 elements in the monomial map", output)
+        self.assertRegex(output, r"\n +u1\*u2\*u3 +factor 2\n")
+        self.assertRegex(output, r"u1\*u2\*u3 +factor 2 \* 6 rationals = contribution 12  \|  factor 2 \* 0 dual rationals")
+        # The numbers in the headings of the short list refer to the full list.
+        headings = re.findall(r"H\^\d\(X\) has (\d+) contributing", output)
+        self.assertEqual(headings, ["1", "32", "1"] * 2)
+        output = self.compute(self.projective_spaces(1, 1) + "ambientcohom O(0,0);\n", "--nomonomfile", "--verbose1").stdout
+        self.assertEqual(re.findall(r"H\^\d\(X\) has (\d+) contributing", output), ["1", "2", "1"])
+
+    def test_skewed_charge_basis(self):
+        # P^1 x ... x P^1 in a basis whose inverse has entries up to 10**20.
+        # Before v0.42 this overflowed in PolyLib.
+        rows = [[int(i == j) + 100000 * int(i == j + 1) for i in range(5)] for j in range(5)]
+        charges = [",".join(str(row[i]) for row in rows) for i in range(5)]
+        source = "".join(f"vertex {v}{i} | GLSM: ({q});\n" for i, q in enumerate(charges) for v in "ab")
+        source += "srideal [" + ",".join(f"a{i}*b{i}" for i in range(5)) + "];\n"
+        for d in ((0, 0, 0, 0, 0), (3, -4, 0, 1, -2)):
+            source += f"ambientcohom O({','.join(str(sum(x * y for x, y in zip(d, row))) for row in rows)});\n"
+        self.assertEqual(self.dimensions(source), [[1, 0, 0, 0, 0, 0], [0, 0, 4 * 3 * 2 * 1, 0, 0, 0]])
+
+        # P^2 x P^1 x P^1 x P^1 with the divisor (2,1,0,0) in the usual basis.
+        # For the second one, sums in PolyLib wrapped around without a message.
+        rows = {"a": "1,-231,587,0", "b": "0,1,0,309", "c": "-597,399,-350438,123291", "d": "-1155,266805,-677985,1"}
+        names = ["a0", "a1", "a2", "b0", "b1", "c0", "c1", "d0", "d1"]
+        source = "".join(f"vertex {v} | GLSM: ({rows[v[0]]});\n" for v in names)
+        source += "srideal [a0*a1*a2,b0*b1,c0*c1,d0*d1];\n"
+        source += "ambientcohom O(2,-461,1174,309);\nambientcohom O(-1154,266573,-677398,-308);\n"
+        self.assertEqual(self.dimensions(source), [[6 * 2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]])
+
+    def test_large_weights(self):
+        # The choice of a short basis must not take millions of tiny steps.
+        weights = (260095, 687593, 12379, 897703, 736162, 797279, 860473, 428532, 449018, 10412, 911110, 688855, 808433,
+                   102987, 259736, 361033, 740626, 984592)
+        source = self.simplex(*weights) + "ambientcohom O(-609402);\n" * 100
+        self.assertEqual(self.dimensions(source), [[0] * 18] * 100)
+
+    def test_charges_without_unit_pivot(self):
+        # Coordinates of charges 6, 10 and 15 have no common divisor, although
+        # each pair does. Count the solutions directly.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("xyz", (6, 10, 15))) + "srideal [x*y*z];\n"
+
+        def solutions(d):
+            return sum((d - 15 * z - 10 * y) % 6 == 0 for z in range(d // 15 + 1) for y in range((d - 15 * z) // 10 + 1))
+
+        degrees = range(-80, 61)
+        source += "".join(f"ambientcohom O({d});\n" for d in degrees)
+        self.assertEqual(self.dimensions(source), [[solutions(d), 0, solutions(-31 - d)] for d in degrees])
+        # All charges are even, so that odd degrees have no solution at all.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("xyz", (4, 6, 10))) + "srideal [x*y*z];\n"
+        source += "ambientcohom O(7);\nambientcohom O(-27);\nambientcohom O(24);\n"
+        self.assertEqual(self.dimensions(source), [[0, 0, 0], [0, 0, 0], [5, 0, 0]])
+
+    def test_bounds_after_rounding(self):
+        # Rounding bounds of the exponents to integers makes the rule for
+        # redundant inequalities drop one that is needed in this fivefold. The
+        # supports then seemed to have infinitely many rational functions.
+        columns = ("1,1,1,1,0,1", "1,0,0,0,0,1", "1,1,0,0,0,0", "1,0,1,0,0,0", "1,0,0,1,1,1", "1,0,0,0,0,0",
+                   "0,-1,0,1,1,1", "0,0,-1,1,0,0", "0,0,0,-1,1,0", "0,0,0,0,-1,0", "0,0,0,0,0,-1")
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdefghijk", columns))
+        source += "srideal [a*c,a*d,c*h,c*i,c*j,c*k,d*i,d*j,d*k,h*k,i*k,a*h*j,b*f*i,b*f*j,e*g*i,f*j*k,a*b*e*g,"
+        source += "a*e*g*h,b*d*e*f*g,b*e*f*g*h];\nambientcohom O(-2,-1,2,1,5,6);\n"
+        self.assertEqual(self.dimensions(source), [[0, 11, 779, 80, 0, 0]])
+
+    def test_infinite_counts(self):
+        # The ideal of a plane without its second coordinate.
+        source = "vertex x | GLSM: (1);\nvertex y | GLSM: (1);\nvertex z | GLSM: (1);\nsrideal [x*z, y];\nambientcohom O(2);\n"
+        result = self.invoke(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("ERROR: Infinitely many rational functions with denominator ", result.stderr)
+        self.assertIn("is your input geometry valid?", result.stderr)
 
     def test_projective_plane_large_counts(self):
         source = (BIN / "CP2.in").read_text().split("ambientcohom O(")[0]
-        # A 32-bit PolyLib fails for the first degree but silently wraps
-        # for the second. Exercise both independently.
+        # The second number does not fit in 32 bits.
         for d in (65535, 100000):
             with self.subTest(degree=d):
                 result = self.compute(source + f"ambientcohom O({d});\n", "--integrated")
                 self.assertIn("{%d,0,0}" % ((d + 1) * (d + 2) // 2), result.stdout)
 
     def test_dependent_charges(self):
-        # No permutation gives PolyLib two independent pivots.
-        result = self.invoke("""
-vertex a = (1, 0) | GLSM: (1, 1);
-vertex b = (0, 1) | GLSM: (1, 1);
-vertex c = (-1, 0) | GLSM: (1, 1);
-vertex d = (0, -1) | GLSM: (1, 1);
+        # No permutation gives PolyLib two independent pivots. An assertion
+        # for equations 0 = 0 used to abort the program for the second case.
+        for q in ("1, 1", "1, 0"):
+            with self.subTest(charges=q):
+                result = self.invoke(f"""
+vertex a = (1, 0) | GLSM: ({q});
+vertex b = (0, 1) | GLSM: ({q});
+vertex c = (-1, 0) | GLSM: ({q});
+vertex d = (0, -1) | GLSM: ({q});
 srideal [a*c, b*d];
 ambientcohom O(0,0);
 """, "--integrated", "--nomonomfile")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("is your input geometry valid?", result.stderr)
-        self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("is your input geometry valid?", result.stderr)
+                self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
 
     def test_too_many_charges(self):
         source = """
@@ -368,7 +726,6 @@ ambientcohom O(0,0,0);
         for cut in range(len(source) + 1):
             for part in (source[:cut], source[cut:]):
                 result = self.invoke(part, "--integrated", "--nomonomfile")
-                self.assertIn(result.returncode, (0, 1), part)
                 self.assertNotIn("\0", result.stderr, part)
                 expected = "{True,{{0,1}," if part == source else "{False,"
                 self.assertTrue(result.stdout.startswith(expected), part)
@@ -384,17 +741,24 @@ ambientcohom O(0,0,0);
 
     def test_limit_values(self):
         source = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(0);\n"
-        for name, low, high in (("verts", 2, 64), ("srgens", 1, 63), ("cohoms", 1, 1024)):
+        for name, low, high in (("maxverts", 2, 64), ("maxsrgens", 1, 63), ("maxcohoms", 1, 1024),
+                                ("threads", 1, 256)):
             for limit in (low, high):
-                self.compute(source, "--nomonomfile", f"--max{name}={limit}")
+                self.compute(source, "--nomonomfile", f"--{name}={limit}")
             # A prefix of most of these values or its lowest 32 bits would be a valid limit.
             for limit in (low - 1, high + 1, f"{low}.5", f"{low}x", f"{low} ", f" {low}", f"-{low}", "", "x",
                           2**32 + low, 2**64 + low, 10**30):
                 with self.subTest(option=name, value=limit):
-                    result = self.invoke(source, "--nomonomfile", f"--max{name}={limit}")
+                    result = self.invoke(source, "--nomonomfile", f"--{name}={limit}")
                     self.assertEqual(result.returncode, 1)
-                    self.assertIn(f"Invalid value '{limit}' in --max{name} option, must be {low}..{high}",
+                    self.assertIn(f"Invalid value '{limit}' in --{name} option, must be {low}..{high}",
                                   result.stderr)
+
+    def test_help(self):
+        for options, status in ((["--help"], 0), (["-?"], 0), ([], 1)):
+            result = subprocess.run([str(EXE), *options], capture_output=True, text=True)
+            self.assertEqual(result.returncode, status, options)
+            self.assertIn("--threads=N", result.stderr)
 
     def test_integrated_reply_to_invalid_options(self):
         # The Koszul extension reads the reply without checking the exit code.

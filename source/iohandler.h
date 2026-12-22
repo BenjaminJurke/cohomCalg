@@ -51,10 +51,6 @@ template <class T> class vec64
 };
 
 typedef vec64<int32_t>  i32vec64;
-typedef vec64<uint32_t> ui32vec64;
-
-typedef vec64<int64_t>  i64vec64;
-typedef vec64<uint64_t> ui64vec64;
 
 // For each coordinate/vertex we hold the following data
 typedef struct
@@ -97,7 +93,11 @@ class CInternalData
     void        PrintInternalData();
     std::string PrintInternalDataAsMathematicaScriptInput();
 
-    // Internal data retrival
+    // Vertex sets of the independent parts of the Stanley-Reisner ideal, in the order of their
+    // first coordinates. Generators in different parts have no common coordinates.
+    std::vector<uint64_t> GetIndependentParts() const;
+
+    // Internal data retrieval
     inline size_t                                GetDimension() const         { return vCoords.size() - numGLSMch; };
     inline uint64_t                              GetCompleteUnion() const     { return liCompleteUnion; };
     inline size_t                                GetNumGLSMch() const         { return numGLSMch; };
@@ -125,28 +125,53 @@ struct CohomContrib
     uint64_t nFactor;
 };
 
+typedef std::vector<CohomContrib> CohomGroups;  // in increasing degree
+
 struct MonomialContributions
 {
-    std::vector<CohomContrib> groups;
+    CohomGroups groups;
     uint64_t nRationals = 0;
     uint64_t nRationalsDual = 0;
 };
 
+typedef std::map<uint64_t, MonomialContributions> RationalsMap;
+
+// The fan of a Stanley-Reisner ideal with independent parts is a join. By the Kuenneth formula
+// each choice of one support from every part gives a support of the entire ideal. Their degrees
+// add up and their factors multiply. Only the lists of the parts are stored, because the number
+// of combinations grows exponentially.
 class CMonomialsList
 {
-  friend class CSecondaryCohomology;
-  friend class CRationals;
   friend class CMonomialFile;
 
+  public:
+    typedef std::map<uint64_t, CohomGroups> Supports;
+    struct Part
+    {
+        uint64_t liVertices;
+        Supports supports;
+    };
+
   private:
-    std::map<uint64_t, MonomialContributions> monomials;
-    void AddContribution(uint64_t monomial, uint32_t degree, uint64_t factor);
+    std::vector<Part> parts;
+    uint64_t nSteps = 0;                 // work for the calculation of the lists
+
+    Supports GetCombinations() const;
+    static void PrintSupports(const CInternalData &id, const Supports &supports);
+    std::vector<uint64_t> CountByDegree(size_t nDimension) const;
 
   public:
-    void Clear() { monomials.clear(); }
+    void Clear() { parts.clear(); nSteps = 0; }
+    void AddPart(uint64_t liVertices, Supports &supports, uint64_t steps);
+
+    const std::vector<Part> &GetParts() const { return parts; }
+    uint64_t GetNumSupports() const;
+    size_t   GetHighestDegree() const;
+    static CohomGroups Combine(const CohomGroups &a, const CohomGroups &b);
 
     // Output functions
-    void PrintMonomialList(const CInternalData &id, bool bPrintFactors, bool bPrintRationals, bool bShortList) const;
+    void PrintMonomialList(const CInternalData &id) const;
+    void PrintContributions(const CInternalData &id, const RationalsMap &rationals) const;
 
     // Intermediate monomial file I/O
     bool ReadMonomialsFile(const CInternalData &id, std::string strFileName);

@@ -21,14 +21,12 @@
 #include <string>
 #include <iostream>
 #include <vector>
-#include <ctime>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // This is the main header file, which is included by all other source files. It contains a couple of
-// "helper" functions for the conversion of seconds to readable time, for counting and properly printing
-// of bitmasks. Furthermore, it also contains the CCmdLineArguments class, which allows access to the
+// "helper" functions for counting and properly printing of bitmasks. Furthermore, it also contains the CCmdLineArguments class, which allows access to the
 // command line parameters of the program. This header file also declares the primary output functions
 // (or rather macros) which are used throughout the program.
 
@@ -37,11 +35,10 @@
 #define HARD_MAX_VERTICES 64
 #define HARD_MAX_SRGENS 63
 #define HARD_MAX_COHOMS 1024
+#define HARD_MAX_THREADS 256
 
 
 // Yeah, I know, macros are evil... spare me the lecture
-#define X_COUNT_BITS16(___n_)   (CBits::cBitsIn16Bits[___n_])
-#define X_COUNT_BITS32(___n_)   (CBits::cBitsIn16Bits[___n_ & 0xffffu] + CBits::cBitsIn16Bits[(___n_ >> 16) & 0xffffu])
 #define X_COUNT_BITS64(___n_)   (CBits::cBitsIn16Bits[___n_ & 0xffffu] + CBits::cBitsIn16Bits[(___n_ >> 16) & 0xffffu] + CBits::cBitsIn16Bits[(___n_ >> 32) & 0xffffu] + CBits::cBitsIn16Bits[(___n_ >> 48) & 0xffffu])
 
 class CBits
@@ -57,16 +54,8 @@ class CBits
     // Conversion and bit counting
     static std::string IntToBinary(uint64_t x, size_t digits);
     static std::string IntToBinary(uint64_t x);
-    static inline unsigned int CountBits(uint16_t x)  { return X_COUNT_BITS16(x); }
-    static inline unsigned int CountBits(uint32_t x)  { return X_COUNT_BITS32(x); }
     static inline unsigned int CountBits(uint64_t x)  { return X_COUNT_BITS64(x); }
 };
-
-
-// A couple of helper functions
-std::string SecondsToTime(clock_t secs);
-std::string SecondsToTime(double secs);
-std::string BytesToReadableSize(uint64_t bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -76,7 +65,7 @@ class CCmdLineArguments
 {
   private:
     // Command line parameter values
-    static std::string strCommand;
+    static bool        bHelp;
     static std::string strInputFileName;
     static int         iVerboseLevel;
     static bool        bShowTiming;
@@ -93,6 +82,7 @@ class CCmdLineArguments
 	static int         iMaxSRgens;
 	static bool        bMaxCohoms;
 	static int         iMaxCohoms;
+    static int         iThreads;
 
   private:
     static void Clear();
@@ -103,6 +93,7 @@ class CCmdLineArguments
     static bool ParseCmdLineArguments(int argc, char **argv);
 
     // Almost all command line variables are read-only
+    static inline bool        GetHelp()              { return bHelp; };
     static inline std::string GetInputFileName()     { return strInputFileName; };
     static inline int         GetVerboseLevel()      { return iVerboseLevel; };
     static inline bool        GetShowTiming()        { return bShowTiming; };
@@ -116,6 +107,7 @@ class CCmdLineArguments
 	static inline int         GetMaxVertices()       { if (bMaxVertices) return iMaxVertices; else return HARD_MAX_VERTICES; }
 	static inline int         GetMaxSRgens()         { if (bMaxSRgens) return iMaxSRgens; else return HARD_MAX_SRGENS; }
 	static inline int         GetMaxCohoms()         { if (bMaxCohoms) return iMaxCohoms; else return HARD_MAX_COHOMS; }
+    static inline int         GetThreads()           { return iThreads; }
     
     // Only the monomial filename and usage can be changed
     static inline void        SetMonomialFileName(std::string &filename) { strMonomialFileName = filename; };
@@ -128,7 +120,6 @@ class CCmdLineArguments
 // The primary output macros
 #define CONSOLE_OUT(msg)      std::cerr << msg
 #define CONSOLE_MSG_OUT(msg)  CONSOLE_OUT(msg << std::endl)
-#define STATUS_OUT(msg)       CONSOLE_OUT("STATUS: " << msg << "\r")
 #define ERR_OUT_PLAIN(msg)    CONSOLE_OUT(msg << std::endl)
 #define ERR_OUT(errmsg)       ERR_OUT_PLAIN("ERROR: " << errmsg)
 #define WARN_OUT(errmsg)      ERR_OUT_PLAIN("WARNING: " << errmsg)

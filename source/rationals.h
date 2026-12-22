@@ -36,9 +36,7 @@ class CCohomology
     // The output data
     std::vector<int32_t>                BundleGLSMch;     // determines divisor D of line bundle O(D)
     std::vector<uint64_t>               CohomologyDims;   // dimensions of H^i(X;O(D))
-	std::vector<std::string>            ContributingDenoms; // contains a vector of contributing denominator monomials
-
-    CMonomialsList monoms;                  // contains all monomials and their contributions to the results
+    RationalsMap                        Rationals;        // the monomials with rational functions for D or its dual
 
   public:
     // Output functions
@@ -47,9 +45,9 @@ class CCohomology
 	static std::string GetGroupDimensionsStringNoPadding(const std::vector<uint64_t> &CohomologyDimensions);
     std::string GetCohomologyString() const;
 
-    void PrintFullCohomologyMonomialMap(const CInternalData &id, bool ShortList) const;
+    void PrintFullCohomologyMonomialMap(const CInternalData &id, const CMonomialsList &ml) const;
     static void PrintCohomologies(const std::vector<CCohomology> &cohomologies);
-	static void SummarizeCohomologies(const std::vector<CCohomology> &cohomologies);
+    static void SummarizeCohomologies(const CInternalData &id, const std::vector<CCohomology> &cohomologies);
     static void GetMathematicaCohomologiesList(const std::vector<CCohomology> &cohomologies, std::string &out);
 };
 
@@ -57,8 +55,15 @@ class CCohomology
 class CRationals
 {
   private:
-    static bool ComputeCohomology(const CInternalData &id, CCohomology &result,
-                                  const i32vec64 &divisor, bool dual);
+    // Each request has its own messages, as several can be computed at the same time.
+    struct Messages
+    {
+        std::string output, error;
+    };
+    static bool ComputeCohomology(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
+                                  const i32vec64 &divisor, bool dual, Messages &messages);
+    static bool ComputeRequest(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
+                               const i32vec64 &divisor, Messages &messages);
 
   public:
     static bool ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, std::vector<CCohomology> &out_cohomologies);

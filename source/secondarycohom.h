@@ -21,23 +21,30 @@
 
 class CSecondaryCohomology
 {
-    // One entry per occupied degree |support| - number of generators.
-    // Degrees can be negative even though the final cohomology cannot.
-    struct ChainGroup
+    struct Union
     {
-        int degree;
-        uint64_t count;
+        uint64_t support;
+        uint64_t alternating;   // modulo 2^64
     };
-    std::map<uint64_t, std::vector<ChainGroup> > sequences;
+
+    // Generators without common coordinates with those of any other part.
+    struct Part
+    {
+        uint64_t vertices;
+        std::vector<uint64_t> gens;
+        std::vector<Union> unions;
+    };
+    std::vector<Part> parts;
     CMonomialsList monoms;
 
+    bool Compute2ndCohomOfPart(const CInternalData &id, const Part &part);
+
   public:
-    void BuildSequences(const CInternalData &id);
-    bool Compute2ndCohomFromTrivialSequences(const CInternalData &id);
-    bool Compute2ndCohomFromSequences(const CInternalData &id);
+    void BuildUnions(const CInternalData &id);
+    bool Compute2ndCohomology(const CInternalData &id);
 
     CMonomialsList &GetMonomialsList() { return monoms; }
-    void PrintMonomMap(const CInternalData &id) const;
+    void PrintSequences(const CInternalData &id, bool bReduced) const;
 };
 
 #endif

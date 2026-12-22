@@ -18,9 +18,10 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
-#include <ctime>
+#include <exception>
 #include "main.h"
 #include "secondarycohom.h"
 #include "rationals.h"
@@ -108,17 +109,17 @@ string CBits::IntToBinary(uint64_t x)
 }
 
 
-string SecondsToTime(clock_t secs)
+static string SecondsToTime(long long secs)
 {
     /* Converts an integral number of seconds properly into days/hours/minutes/seconds. */
 
-    clock_t days = secs / (60*60*24);
+    long long days = secs / (60*60*24);
     secs %= 60*60*24;
 
-    clock_t hours = secs / (60*60);
+    long long hours = secs / (60*60);
     secs %= 60*60;
 
-    clock_t mins = secs / 60;
+    long long mins = secs / 60;
     secs %= 60;
 
     string out;
@@ -133,7 +134,7 @@ string SecondsToTime(clock_t secs)
     return out;
 }
 
-string SecondsToTime(double secs)
+static string SecondsToTime(double secs)
 {
     /* Converts a floating-point number of seconds properly into days/hours/minutes/seconds while
        keeping two digits during the first minute. */
@@ -147,40 +148,16 @@ string SecondsToTime(double secs)
             safe_sprintf(buf, sizeof(buf), "%.2f seconds", secs);
     }
     else
-        safe_sprintf(buf, sizeof(buf), "%.2f seconds = %s", secs, SecondsToTime((clock_t) secs).c_str());
+        safe_sprintf(buf, sizeof(buf), "%.2f seconds = %s", secs, SecondsToTime((long long) secs).c_str());
 
     return buf;
 }
-
-string BytesToReadableSize(uint64_t bytes)
-{
-    /* Converts a number of bytes to the proper extension string. */
-
-    char buf[32];
-    if (bytes >= (1024ull*1024ull*1024ull*1024ull*1024ull))
-        safe_sprintf(buf, sizeof(buf), "%.2f PiB", (double) bytes / (1024ull*1024ull*1024ull*1024ull*1024ull));
-    else if (bytes >= (1024ull*1024ull*1024ull*1024ull))
-        safe_sprintf(buf, sizeof(buf), "%.2f TiB", (double) bytes / (1024ull*1024ull*1024ull*1024ull));
-    else if (bytes >= (1024ull*1024ull*1024ull))
-        safe_sprintf(buf, sizeof(buf), "%.2f GiB", (double) bytes / (1024ull*1024ull*1024ull));
-    else if (bytes >= (1024*1024))
-        safe_sprintf(buf, sizeof(buf), "%.2f MiB", (double) bytes / (1024*1024));
-    else if (bytes >= 10000)
-        safe_sprintf(buf, sizeof(buf), "%.2f KiB", (double) bytes / (1024));
-    else if (bytes > 1)
-        safe_sprintf(buf, sizeof(buf), "%d bytes", (int) bytes);
-    else
-        return "1 byte";
-
-    return buf;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-string CCmdLineArguments::strCommand;
 string CCmdLineArguments::strInputFileName;
+bool   CCmdLineArguments::bHelp = false;
 int    CCmdLineArguments::iVerboseLevel = 0;
 bool   CCmdLineArguments::bShowTiming = false;
 bool   CCmdLineArguments::bShowBits = false;
@@ -196,6 +173,7 @@ bool   CCmdLineArguments::bMaxSRgens = false;
 int    CCmdLineArguments::iMaxSRgens = -1;
 bool   CCmdLineArguments::bMaxCohoms = false;
 int    CCmdLineArguments::iMaxCohoms = -1;
+int    CCmdLineArguments::iThreads = 1;
 
 // Reads the value of a limit option. The entire value has to be a decimal number in the range.
 static bool ParseLimit(const string &strValue, const char *pOption, int iMin, int iMax, int &iLimit)
@@ -214,8 +192,8 @@ static bool ParseLimit(const string &strValue, const char *pOption, int iMin, in
 
 void CCmdLineArguments::Clear()
 {
-    strCommand.clear();
     strInputFileName.clear();
+    bHelp = false;
     iVerboseLevel = 0;
     bShowTiming = false;
     bCheckSerre = false;
@@ -224,6 +202,7 @@ void CCmdLineArguments::Clear()
     strAppendInput.clear();
     bMathematicaOutput = false;
     strMonomialFileName.clear();
+    iThreads = 1;
 }
 
 void CCmdLineArguments::PrintHelp()
@@ -241,10 +220,11 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("  --hideinput     Does not print the input data read from the input file.");
     CONSOLE_MSG_OUT("  --showtime      Shows timing stats even for application runs < 1 second.");
     CONSOLE_MSG_OUT("  --showbits      Prints the internally used bitmasks for debug output.");
-    CONSOLE_MSG_OUT("  --mathematica   Gives formattet output for the Mathematica script version.");
+    CONSOLE_MSG_OUT("  --mathematica   Gives formatted output for the Mathematica script version.");
 	CONSOLE_MSG_OUT("  --integrated    Produces minimalistic output for application integration.");
     CONSOLE_MSG_OUT("  --verboseN      Provides debug output at level N=1..6, e.g. --verbose3.");
 	CONSOLE_MSG_OUT("  --maxX=N        Defines limits for X=verts,srgens,cohoms to N.");
+    CONSOLE_MSG_OUT("  --threads=N     Computes up to N requests at the same time, N=1..256.");
     CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("The order of options is irrelevant, but later commands always overwrite");
     CONSOLE_MSG_OUT("prior options, e.g. from '--verbose4 --verbose1' only the later one will");
@@ -260,13 +240,6 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
        are translated into the static class variables of CCmdLineArguments. */
 
     Clear();
-
-    // There should at least be one argument
-    if (argc < 1)
-        return false;
-
-    // The first command is always the executable command
-    strCommand = argv[0];
 
     if (argc < 2)
     {
@@ -284,6 +257,7 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
         (strCurArg.compare("-?") == 0) ||
         (strCurArg.compare("/?") == 0))
     {
+        bHelp = true;
         PrintHelp();
         return false;
     }
@@ -334,6 +308,10 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
             if (strCurArg.compare(0, 12, "--maxcohoms=") == 0) {
                 if (!ParseLimit(strCurArg.substr(12), "--maxcohoms", 1, HARD_MAX_COHOMS, iMaxCohoms)) return false;
                 bMaxCohoms = true;
+                continue;
+            }
+            if (strCurArg.compare(0, 10, "--threads=") == 0) {
+                if (!ParseLimit(strCurArg.substr(10), "--threads", 1, HARD_MAX_THREADS, iThreads)) return false;
                 continue;
             }
             if (strCurArg.compare(0, 5, "--in=") == 0) { // Read in input to append
@@ -403,29 +381,23 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
 
 
 
+// Elapsed time, as the processor time adds up the time of all threads
+typedef chrono::steady_clock Clock;
+
 typedef struct
 {
-    clock_t t01ApplicationStart;
-    clock_t t10SecondarySeqsStart;
-    clock_t t30RationalsCountStart;
-    clock_t t90ComputationsDone;
-    clock_t t99AllDone;
-    double  dResolution;
+    Clock::time_point t01ApplicationStart;
+    Clock::time_point t10SecondarySeqsStart;
+    Clock::time_point t30RationalsCountStart;
+    Clock::time_point t90ComputationsDone;
+    Clock::time_point t99AllDone;
 } TimingStats;
 
-////////////////////////////////////////
-    int main(int argc, char *argv[])    //            ###  APPLICATION MAIN ROUTINE  ###
-////////////////////////////////////////
+static int RunApplication(int argc, char *argv[])
 {
-    /* Well, the main function probably does not require an explanation, but ok: Basically, the
-       main routine tells the compiler where the code entry point of the resulting binary is to
-       be found and where to start executing the commands. This also defines the lowest level of
-       the stack for the running application. So this is, where it all begins.... */
-
-    // Start with aquiring some timing information
+    // Start with acquiring some timing information
     TimingStats ts;
-    ts.t01ApplicationStart = clock();
-    ts.dResolution = 1.0 / CLOCKS_PER_SEC;
+    ts.t01ApplicationStart = Clock::now();
 
     // Output the application information
     stringstream ss;
@@ -442,6 +414,8 @@ typedef struct
     if (!CCmdLineArguments::ParseCmdLineArguments(argc, argv))
     {
         CONSOLE_MSG_OUT("");
+        if (CCmdLineArguments::GetHelp())
+            return 0;
 		if (CCmdLineArguments::GetIntegratedRun())
 			MSG_OUT_NOENDL("{False,\"Invalid command line parameters\"}");
         return 1;
@@ -487,7 +461,7 @@ typedef struct
     // STEP 4: Initialize the secondary sequences engine
     CSecondaryCohomology seccohom;
 
-    ts.t10SecondarySeqsStart = clock();
+    ts.t10SecondarySeqsStart = Clock::now();
 
     // Check if we should use a potentially available monomial file for speedup, if so skip steps 5-6
     string strMonomialFileName = CCmdLineArguments::GetMonomialFileName();
@@ -518,41 +492,33 @@ typedef struct
 		if (CCmdLineArguments::GetVerboseLevel() >= 6)
 			MSG_OUT("   - Generating secondary sequences...");
 
-        seccohom.BuildSequences(id);
+        seccohom.BuildUnions(id);
 
         if (CCmdLineArguments::GetVerboseLevel() >= 4)
         {
             MSG_OUT("Verbose Level 4: Full list of monomials with secondary sequences:");
             MSG_OUT("-----------------------------------------------------------------");
-            seccohom.PrintMonomMap(id);
+            seccohom.PrintSequences(id, false);
             MSG_OUT("");
             MSG_OUT("");
         }
 
-        // STEP 6a: Compute the secondary cohomology / monomial factors from the sequences
 		if (CCmdLineArguments::GetVerboseLevel() >= 6)
 			MSG_OUT("   - Eliminating trivial sequences...");
-
-        if (!seccohom.Compute2ndCohomFromTrivialSequences(id))
-		{
-			if (CCmdLineArguments::GetVerboseLevel() < -5)
-				MSG_OUT_NOENDL("{False,\"Could not compute secondary cohomology of trivial sequences\"}");
-            return 1;
-		}
 
         if (CCmdLineArguments::GetVerboseLevel() >= 3)
         {
             MSG_OUT("Verbose Level 3: Reduced list of monomials with non-trivial secondary sequences:");
             MSG_OUT("--------------------------------------------------------------------------------");
-            seccohom.PrintMonomMap(id);
+            seccohom.PrintSequences(id, true);
             MSG_OUT("");
             MSG_OUT("");
         }
 
-        // STEP 6b: Compute the remaining secondary/remnant cohomology elements
+        // STEP 6: Compute the secondary/remnant cohomology, i.e. the monomial factors
 		if (CCmdLineArguments::GetVerboseLevel() >= 6)
 			MSG_OUT("   - Computing cohomology from sequences...");
-        if (!seccohom.Compute2ndCohomFromSequences(id))
+        if (!seccohom.Compute2ndCohomology(id))
 		{
 			if (CCmdLineArguments::GetVerboseLevel() < -5)
 				MSG_OUT_NOENDL("{False,\"Could not compute secondary cohomology\"}");
@@ -579,7 +545,7 @@ typedef struct
     {
         MSG_OUT("Verbose Level 2: Final list of contributing monomials with factors:");
         MSG_OUT("-------------------------------------------------------------------");
-        seccohom.GetMonomialsList().PrintMonomialList(id, true, false, false);
+        seccohom.GetMonomialsList().PrintMonomialList(id);
         MSG_OUT("");
         MSG_OUT("");
     }
@@ -589,7 +555,7 @@ typedef struct
     //////////////////////////
 
     // STEP 8: Count the number of rational functions for alle monomials
-    ts.t30RationalsCountStart = clock();
+    ts.t30RationalsCountStart = Clock::now();
 
     vector<CCohomology> cohom;
     if (!CRationals::ComputeCohomologies(id, seccohom.GetMonomialsList(), cohom))
@@ -601,7 +567,7 @@ typedef struct
         return 1;
     }
 
-    ts.t90ComputationsDone = clock();
+    ts.t90ComputationsDone = Clock::now();
 
 
     if (CCmdLineArguments::GetVerboseLevel() >= 1)
@@ -610,7 +576,7 @@ typedef struct
         MSG_OUT("---------------------------------------------------------------------------------");
         for (unsigned int i=0; i<cohom.size(); i++)
         {
-            cohom[i].PrintFullCohomologyMonomialMap(id, true);
+            cohom[i].PrintFullCohomologyMonomialMap(id, seccohom.GetMonomialsList());
             MSG_OUT("");
         }
         MSG_OUT("");
@@ -639,17 +605,17 @@ typedef struct
 	if (!CCmdLineArguments::GetIntegratedRun())
 		CCohomology::PrintCohomologies(cohom);
 	else
-		CCohomology::SummarizeCohomologies(cohom);
+		CCohomology::SummarizeCohomologies(id, cohom);
 
-    ts.t99AllDone = clock();
+    ts.t99AllDone = Clock::now();
 
 
     // STEP 10: Output timing statistics
-    double totaltime = (ts.t99AllDone-ts.t01ApplicationStart)*ts.dResolution;
+    double totaltime = chrono::duration<double>(ts.t99AllDone - ts.t01ApplicationStart).count();
     if (((totaltime > 1.0) || (CCmdLineArguments::GetShowTiming())) && (!CCmdLineArguments::GetIntegratedRun()))
     {
-        double secondarycohoms = (ts.t30RationalsCountStart - ts.t10SecondarySeqsStart)*ts.dResolution;
-        double rationalscount  = (ts.t90ComputationsDone - ts.t30RationalsCountStart)*ts.dResolution;
+        double secondarycohoms = chrono::duration<double>(ts.t30RationalsCountStart - ts.t10SecondarySeqsStart).count();
+        double rationalscount  = chrono::duration<double>(ts.t90ComputationsDone - ts.t30RationalsCountStart).count();
         MSG_OUT("");
         MSG_OUT("");
         MSG_OUT("Application run took " << SecondsToTime(totaltime) << ", more precisely");
@@ -662,4 +628,28 @@ typedef struct
     CONSOLE_MSG_OUT("");
 
     return 0;
+}
+
+
+////////////////////////////////////////
+    int main(int argc, char *argv[])    //            ###  APPLICATION MAIN ROUTINE  ###
+////////////////////////////////////////
+{
+    /* Well, the main function probably does not require an explanation, but ok: Basically, the
+       main routine tells the compiler where the code entry point of the resulting binary is to
+       be found and where to start executing the commands. This also defines the lowest level of
+       the stack for the running application. So this is, where it all begins.... */
+
+    try
+    {
+        return RunApplication(argc, argv);
+    }
+    catch (const exception &e)
+    {
+        // Most likely a very large calculation has run out of memory
+        ERR_OUT("The calculation was stopped (" << e.what() << ").");
+        if (CCmdLineArguments::GetIntegratedRun())
+            MSG_OUT_NOENDL("{False,\"The calculation was stopped\"}");
+        return 1;
+    }
 }

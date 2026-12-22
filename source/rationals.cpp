@@ -17,11 +17,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <iostream>
-#include <sstream>
-#include <iomanip>
 #include <algorithm>
+#include <exception>
+#include <iomanip>
+#include <iostream>
+#include <mutex>
+#include <sstream>
 #include <string>
+#include <thread>
 #include "lattice.h"
 #include "rationals.h"
 #include "main.h"
@@ -33,6 +36,9 @@ extern "C" {
 }
 
 static_assert(sizeof(Value) == sizeof(int64_t), "PolyLib requires 64-bit arithmetic");
+#ifndef VALUE_SUMS_ARE_CHECKED
+#error PolyLib has to report overflow in sums
+#endif
 
 
 using namespace std;
@@ -90,14 +96,14 @@ string CCohomology::GetCohomologyString() const
 }
 
 
-void CCohomology::PrintFullCohomologyMonomialMap(const CInternalData &id, bool ShortList) const
+void CCohomology::PrintFullCohomologyMonomialMap(const CInternalData &id, const CMonomialsList &ml) const
 {
     /* This wrapper function outputs the full list of contributing monomials, including the
        secondary/remnant cohomology factors and computed numbers rational functions. Basically,
        it completely shows the individual contributions to the cohomology group dimensions. */
 
     MSG_OUT("Monomials, cohomology factors and rational functions of " << GetCohomologyString());
-    monoms.PrintMonomialList(id, true, true, ShortList);
+    ml.PrintContributions(id, Rationals);
 }
 
 
@@ -113,7 +119,7 @@ void CCohomology::PrintCohomologies(const vector<CCohomology> &cohomologies)
 }
 
 
-void CCohomology::SummarizeCohomologies(const vector<CCohomology> &cohomologies)
+void CCohomology::SummarizeCohomologies(const CInternalData &id, const vector<CCohomology> &cohomologies)
 {
     // Preserve the integrated format, with one {degree, factor * denominator}
     // entry for each nonzero contribution of each denominator.
@@ -121,10 +127,16 @@ void CCohomology::SummarizeCohomologies(const vector<CCohomology> &cohomologies)
     for (const auto &cohom : cohomologies)
     {
         MSG_OUT_NOENDL(",{{" << GetGroupDimensionsStringNoPadding(cohom.CohomologyDims) << "},{");
-        for (size_t i = 0; i < cohom.ContributingDenoms.size(); ++i)
+        const char *separator = "";
+        for (const auto &entry : cohom.Rationals)
         {
-            if (i) MSG_OUT_NOENDL(",");
-            MSG_OUT_NOENDL(cohom.ContributingDenoms[i]);
+            if (!entry.second.nRationals) continue;  // only for the dual
+            for (const auto &group : entry.second.groups)
+            {
+                MSG_OUT_NOENDL(separator << "{" << group.nGroup << "," << group.nFactor << "*"
+                               << id.Int64ToCoordProduct(entry.first) << "}");
+                separator = ",";
+            }
         }
         MSG_OUT_NOENDL("}}");
     }
@@ -196,17 +208,22 @@ static bool EnumeratePoints(Matrix *P, Matrix *C, Enumeration *&out)
 }
 
 
-// General fallback for chambers where projection would require too many
-// inequalities, large intermediate values or too many integer slices.
+// PolyLib keeps its state in global variables.
+static mutex polylibAccess;
+
+// General fallback where projection would require too many inequalities or
+// large values. Dependent charges also end up here and lead to an error.
 static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
-                             const i32vec64 &divisor, uint64_t &out)
+                             const i32vec64 &divisor, uint64_t &out, string &error)
 {
+    lock_guard<mutex> lock(polylibAccess);
+
     const auto &coords = id.GetInternalCoordData();
     const size_t n = coords.size(), r = id.GetNumGLSMch();
     Matrix *P = Matrix_Alloc(unsigned(n + r), unsigned(n + 2));
     if (!P)
     {
-        ERR_OUT("Could not allocate PolyLib constraints.");
+        error = "ERROR: Could not allocate PolyLib constraints.";
         return false;
     }
 
@@ -236,7 +253,7 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
     if (!C)
     {
         Matrix_Free(P);
-        ERR_OUT("Could not allocate PolyLib context.");
+        error = "ERROR: Could not allocate PolyLib context.";
         return false;
     }
     value_set_si(C->p[0][0], 1);
@@ -248,12 +265,12 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
     Matrix_Free(P);
     if (!completed)
     {
-        ERR_OUT("Arithmetic overflow while counting the rationals. A basis with smaller GLSM charges may avoid it.");
+        error = "ERROR: Arithmetic overflow while counting the rationals. The GLSM charges are too large.";
         return false;
     }
     if (!e)
     {
-        WARN_OUT("Counting of the rationals erroneous - is your input geometry valid?");
+        error = "WARNING: Counting of the rationals erroneous - is your input geometry valid?";
         return false;
     }
 
@@ -264,7 +281,7 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
         node->arr[0].d != 1 || node->arr[0].x.n < 0)
     {
         Enumeration_Free(e);
-        ERR_OUT("Invalid lattice-point count returned by PolyLib.");
+        error = "ERROR: Invalid lattice-point count returned by PolyLib.";
         return false;
     }
     out = static_cast<uint64_t>(node->arr[0].x.n);
@@ -273,47 +290,166 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
 }
 
 
-bool CRationals::ComputeCohomology(const CInternalData &id, CCohomology &result,
-                                   const i32vec64 &divisor, bool dual)
+namespace
+{
+    // Finds the supports with rational functions among all combinations of supports of the
+    // independent parts. When the signs of a few coordinates rule out a solution, all other
+    // combinations with these signs are skipped, usually without looking at them.
+    class SupportSearch
+    {
+        // No support with these signs has a solution. The coordinates in negative are part of mask.
+        struct Conflict
+        {
+            uint64_t mask, negative;
+        };
+
+        const CInternalData &id;
+        const vector<CMonomialsList::Part> &parts;
+        const i32vec64 &divisor;
+        LatticeCounter counter;
+        vector<Conflict> conflicts;
+        vector<const CohomGroups *> chosen;
+
+      public:
+        struct Found
+        {
+            uint64_t support, count;
+            CohomGroups groups;
+        };
+        vector<Found> found;
+        uint64_t projected = 0, fallbacks = 0;
+        string error;
+
+        SupportSearch(const CInternalData &data, const CMonomialsList &ml, const i32vec64 &d)
+            : id(data), parts(ml.GetParts()), divisor(d), counter(data, d) {}
+
+        bool Run()
+        {
+            // Coordinates in no generator are never negative.
+            uint64_t decided = id.GetCompleteUnion(), reason;
+            for (const auto &part : parts) decided &= ~part.liVertices;
+            Refute(0, 0, decided, reason);
+            return error.empty();
+        }
+
+      private:
+        // Extends a choice for the parts before the given one, which determines the signs of the
+        // decided coordinates. If no extension has a solution because of the signs of some of
+        // these coordinates, returns true with the coordinates in reason.
+        bool Refute(size_t index, uint64_t support, uint64_t decided, uint64_t &reason)
+        {
+            for (size_t i = 0; i < conflicts.size(); ++i)
+            {
+                const Conflict conflict = conflicts[i];
+                if ((conflict.mask & ~decided) || (support & conflict.mask) != conflict.negative) continue;
+                reason = conflict.mask;
+                // Conflicts that apply often move to the front.
+                swap(conflicts[i], conflicts[i / 2]);
+                return true;
+            }
+            if (index == parts.size()) return !Count(support, reason);
+
+            const auto &part = parts[index];
+            uint64_t combined = 0;
+            bool refuted = true;
+            for (const auto &entry : part.supports)
+            {
+                uint64_t why;
+                chosen.push_back(&entry.second);
+                const bool failed = Refute(index + 1, support | entry.first, decided | part.liVertices, why);
+                chosen.pop_back();
+                if (!error.empty()) return false;
+                if (!failed)
+                {
+                    refuted = false;
+                    continue;
+                }
+                if (!(why & part.liVertices))
+                {
+                    // The choice in this part does not matter.
+                    reason = why;
+                    return true;
+                }
+                combined |= why & ~part.liVertices;
+            }
+            if (!refuted) return false;
+            reason = combined;
+            conflicts.push_back(Conflict{combined, support & combined});
+            return true;
+        }
+
+        // Returns false if the support is ruled out by the signs in reason.
+        bool Count(uint64_t support, uint64_t &reason)
+        {
+            uint64_t count = 0;
+            switch (counter.Count(support, count, reason))
+            {
+                case LatticeCounter::EMPTY:
+                    ++projected;
+                    conflicts.push_back(Conflict{reason, support & reason});
+                    return false;
+                case LatticeCounter::COUNTED:
+                    ++projected;
+                    break;
+                case LatticeCounter::INFINITE:
+                    error = "ERROR: Infinitely many rational functions with denominator " + id.Int64ToCoordProduct(support) +
+                            " - is your input geometry valid?";
+                    return true;
+                case LatticeCounter::TOO_LARGE:
+                    error = "ERROR: Cohomology dimension exceeds the 64-bit range.";
+                    return true;
+                case LatticeCounter::STOPPED:
+                case LatticeCounter::UNSUPPORTED:
+                    ++fallbacks;
+                    if (!CountWithPolyLib(id, support, divisor, count, error)) return true;
+                    break;
+            }
+            if (count)
+            {
+                CohomGroups groups{CohomContrib{0, 1}};
+                for (const CohomGroups *next : chosen) groups = CMonomialsList::Combine(groups, *next);
+                found.push_back(Found{support, count, groups});
+            }
+            return true;
+        }
+    };
+}
+
+
+bool CRationals::ComputeCohomology(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
+                                   const i32vec64 &divisor, bool dual, Messages &messages)
 {
     // A denominator's lattice-point count is common to all its secondary
     // groups. Keep the two sets of counts separate for --checkserre.
-    const LatticeCounter counter(id, divisor);
-    size_t fallbacks = 0;
-    for (auto &entry : result.monoms.monomials)
+    SupportSearch search(id, ml, divisor);
+    if (!search.Run())
     {
-        uint64_t &count = dual ? entry.second.nRationalsDual : entry.second.nRationals;
-        if (!counter.TryCount(entry.first, count))
-        {
-            ++fallbacks;
-            if (!CountWithPolyLib(id, entry.first, divisor, count)) return false;
-        }
+        messages.error = search.error;
+        return false;
     }
     if (CCmdLineArguments::GetVerboseLevel() >= 2)
-        MSG_OUT("    " << result.monoms.monomials.size() - fallbacks
-                << " supports counted by projection, " << fallbacks << " by PolyLib");
+    {
+        ostringstream line;
+        line << "    " << search.projected << " supports counted by projection, " << search.fallbacks << " by PolyLib, "
+             << ml.GetNumSupports() - search.projected - search.fallbacks << " skipped\n";
+        messages.output += line.str();
+    }
 
     vector<uint64_t> dimensions(id.GetDimension() + 1, 0);
-    for (const auto &entry : result.monoms.monomials)
+    for (const auto &found : search.found)
     {
-        const uint64_t count = dual ? entry.second.nRationalsDual : entry.second.nRationals;
-        if (!count) continue;
-        for (const auto &group : entry.second.groups)
+        MonomialContributions &entry = result.Rationals[found.support];
+        entry.groups = found.groups;
+        (dual ? entry.nRationalsDual : entry.nRationals) = found.count;
+        for (const auto &group : found.groups)
         {
             uint64_t &total = dimensions[group.nGroup];
-            if (group.nFactor > (UINT64_MAX - total) / count)
+            if (group.nFactor > (UINT64_MAX - total) / found.count)
             {
-                ERR_OUT("Cohomology dimension exceeds the 64-bit range.");
+                messages.error = "ERROR: Cohomology dimension exceeds the 64-bit range.";
                 return false;
             }
-            total += group.nFactor * count;
-            if (!dual)
-            {
-                ostringstream term;
-                term << "{" << group.nGroup << "," << group.nFactor << "*"
-                     << id.Int64ToCoordProduct(entry.first) << "}";
-                result.ContributingDenoms.push_back(term.str());
-            }
+            total += group.nFactor * found.count;
         }
     }
 
@@ -321,53 +457,98 @@ bool CRationals::ComputeCohomology(const CInternalData &id, CCohomology &result,
         result.CohomologyDims.swap(dimensions);
     else if (!equal(dimensions.begin(), dimensions.end(), result.CohomologyDims.rbegin()))
     {
-        ERR_OUT("Serre duality check failed for " << result.GetCohomologyString()
-                << " with dual dimensions " << CCohomology::GetGroupDimensionsString(dimensions));
+        messages.error = "ERROR: Serre duality check failed for " + result.GetCohomologyString() +
+                         " with dual dimensions " + CCohomology::GetGroupDimensionsString(dimensions);
         return false;
     }
     return true;
 }
 
 
+bool CRationals::ComputeRequest(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
+                                const i32vec64 &divisor, Messages &messages)
+{
+    const size_t numGLSMch = id.GetNumGLSMch();
+    result.BundleGLSMch.assign(divisor.x, divisor.x + numGLSMch);
+    if (!ComputeCohomology(id, ml, result, divisor, false, messages)) return false;
+    if (!CCmdLineArguments::GetCheckSerre()) return true;
+
+    i32vec64 dual;
+    id.GetCanonicalDivisor(dual);
+    for (size_t j = 0; j < numGLSMch; ++j)
+        dual.x[j] -= divisor.x[j];
+    return ComputeCohomology(id, ml, result, dual, true, messages);
+}
+
+
 bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, vector<CCohomology> &out_cohomologies)
 {
     /* This function makes a batch run through all the requested line bundle divisors specified
-       by the input data. The computed data is then stored in an output vector of CCohomology classes. */
+       by the input data. The computed data is then stored in an output vector of CCohomology classes.
+       The requests are independent of each other. Each thread takes the next one that is left. */
 
-    // Clear the output vector
+    const size_t numCohoms = id.GetNumTargetDivisors();
     out_cohomologies.clear();
+    out_cohomologies.resize(numCohoms);
 
-    size_t numGLSMch = id.GetNumGLSMch();
-    size_t numCohoms = id.GetNumTargetDivisors();
+    mutex access;                        // protects the following variables and the output
+    size_t next = 0, end = numCohoms;    // requests behind an error are not needed anymore
+    size_t printed = 0;
+    vector<Messages> messages(numCohoms);
+    vector<char> done(numCohoms, 0);
 
-    // Run through all the requested line bundle divisors
-    for (size_t i=0; i<numCohoms; i++)
+    auto work = [&]()
     {
-        // Show some progress status output
-        char buf[128];
-        safe_sprintf(buf, sizeof(buf), "Computing target cohomology %d of %d (%.1f%% done)...", (int) (i+1), (int) numCohoms, (double) i*100 / numCohoms);
-        CONSOLE_OUT(buf << "       \r");
-
-        // Prepare the input data and compute the cohomology
-        const i32vec64 &curtargetdiv = id.GetTargetDivisors()[i];
-        
-        CCohomology curcohom;
-        curcohom.CohomologyDims.clear();
-        curcohom.BundleGLSMch.assign(curtargetdiv.x, curtargetdiv.x + numGLSMch);
-        curcohom.monoms = ml;
-        if (!ComputeCohomology(id, curcohom, curtargetdiv, false))
-            return false;
-
-        if (CCmdLineArguments::GetCheckSerre())
+        unique_lock<mutex> lock(access);
+        while (next < end)
         {
-            i32vec64 dual;
-            id.GetCanonicalDivisor(dual);
-            for (size_t j = 0; j < numGLSMch; ++j)
-                dual.x[j] -= curtargetdiv.x[j];
-            if (!ComputeCohomology(id, curcohom, dual, true))
-                return false;
+            // Show some progress status output
+            const size_t i = next++;
+            char buf[128];
+            safe_sprintf(buf, sizeof(buf), "Computing target cohomology %d of %d (%.1f%% done)...", (int) (i+1), (int) numCohoms, (double) i*100 / numCohoms);
+            CONSOLE_OUT(buf << "       \r");
+            lock.unlock();
+
+            bool success = false;
+            try
+            {
+                success = ComputeRequest(id, ml, out_cohomologies[i], id.GetTargetDivisors()[i], messages[i]);
+            }
+            catch (const exception &)
+            {
+                // Without memory, not even a message can be stored here.
+                messages[i].error.clear();
+            }
+
+            // The messages appear in the order of the requests. Those behind an
+            // error depend on the timing and are left out.
+            lock.lock();
+            done[i] = 1;
+            if (!success) end = min(end, i);
+            for (; printed < numCohoms && printed <= end && done[printed]; ++printed)
+                MSG_OUT_NOENDL(messages[printed].output);
         }
-        out_cohomologies.push_back(curcohom);
+    };
+
+    vector<thread> threads;
+    const size_t numThreads = min(size_t(CCmdLineArguments::GetThreads()), numCohoms);
+    try
+    {
+        while (threads.size() + 1 < numThreads) threads.emplace_back(work);
+    }
+    catch (const exception &)
+    {
+        // Continue with the threads that the system permits.
+    }
+    work();
+    for (auto &t : threads) t.join();
+    if (end < numCohoms)
+    {
+        if (messages[end].error.empty())
+            ERR_OUT("The calculation was stopped, probably because there is not enough memory.");
+        else
+            ERR_OUT_PLAIN(messages[end].error);
+        return false;
     }
 
     CONSOLE_MSG_OUT("Computation of the target cohomology group dimensions complete.");

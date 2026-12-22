@@ -16,7 +16,7 @@ POLYLIB := $(wildcard source/polylib_mod/*.c)
 OBJECTS := $(SOURCES:source/%.cpp=$(BUILD)/%.o) $(POLYLIB:source/%.c=$(BUILD)/%.o)
 INCLUDES := -Isource -Isource/polylib_mod -DPOLYLIB_BITS=64
 # The code needs C++11, which is not the default of every compiler.
-CXXSTD   := -std=gnu++11
+CXXSTD   := -std=gnu++11 -pthread
 
 # Set SANITIZE=thread to look for data races instead of memory errors and undefined behavior.
 # The assertions check vector indices, which can be wrong within the allocated memory.
@@ -34,7 +34,7 @@ test: all
 # report ends it with exit code 99. The default of 1 would look like an error in the input.
 sanitize:
 	COHOMCALG=$(SANBUILD)/cohomcalg ASAN_OPTIONS=exitcode=99 \
-	UBSAN_OPTIONS=print_stacktrace=1 TSAN_OPTIONS=exitcode=99:halt_on_error=1 \
+	UBSAN_OPTIONS=print_stacktrace=1:exitcode=99 TSAN_OPTIONS=exitcode=99:halt_on_error=1 \
 	$(MAKE) test BUILD=$(SANBUILD) TARGET=$(SANBUILD)/cohomcalg \
 	CFLAGS="$(SANFLAGS)" CXXFLAGS="$(SANFLAGS)" LDFLAGS="-fsanitize=$(SANITIZE)"
 
@@ -48,7 +48,7 @@ check-manual: manual
 
 # Set LDFLAGS=-static to build a standalone executable with musl or MinGW-w64.
 $(TARGET): $(OBJECTS) | bin
-	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lpthread -o $@
+	$(CXX) $(LDFLAGS) -pthread $^ $(LDLIBS) -o $@
 
 $(BUILD)/%.o: source/%.cpp Makefile | $(BUILD)
 	$(CXX) $(CXXSTD) $(INCLUDES) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@

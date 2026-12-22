@@ -33,6 +33,7 @@ using namespace std;
 
 #define MAX_INPUT_LINES   10000         // Maximal number of lines read from an input file
 #define MAX_GLSM_RANGE    (1024*1024)   // GLSM charges may range from -(val) to +(val)
+#define MAX_COMBINATIONS  100000        // Do not list or save more combinations of independent parts
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -545,7 +546,7 @@ bool CInputFile::ParseInput(const char *pInputData)
        and subsequently calls the relevant command parsing functions defined above. It also
        does some basic input checking in addition to the input checking done in the individual
        command parsing functions. In case of parsing errors it calls the HandleSyntaxError
-       function to appropiately show the erroneous position. */
+       function to appropriately show the erroneous position. */
 
     Clear();
 
@@ -786,7 +787,7 @@ bool CInternalData::ReadAndParseInputFile(string strFileName, string strAppend)
 string CInternalData::Int64ToCoordProduct(uint64_t liProduct, string strSep, string strZeroVal) const
 {
     /* This output function takes a 64-bit variable and converts it into human readable form
-       using the appropiate coordinate bit masks. */
+       using the appropriate coordinate bit masks. */
 
     string out;
 
@@ -815,7 +816,7 @@ string CInternalData::Int64ToCoordProduct(uint64_t liProduct, string strSep, str
 string CInternalData::Int64ToCoordProductPadded(uint64_t liProduct, string strSep, string strZeroVal) const
 {
     /* This output function takes a 64-bit variable and converts it into human readable form
-       using the appropiate coordinate bit masks and adds spaces, such that the strings of all
+       using the appropriate coordinate bit masks and adds spaces, such that the strings of all
        possible monomials have equal length. */
 
     string tmp(Int64ToCoordProduct(liProduct, strSep, strZeroVal));
@@ -844,6 +845,25 @@ string CInternalData::Int64ToMonomialPadded(uint64_t liProduct) const
         return CBits::IntToBinary(liProduct, vCoords.size()) + " = " + Int64ToCoordProductPadded(liProduct);
     else
         return Int64ToCoordProductPadded(liProduct);
+}
+
+
+vector<uint64_t> CInternalData::GetIndependentParts() const
+{
+    vector<uint64_t> parts;
+    for (uint64_t part : vSRgens)
+    {
+        // The parts found so far are disjoint. Join those that meet the new generator.
+        for (size_t i = parts.size(); i-- > 0; )
+            if (parts[i] & part)
+            {
+                part |= parts[i];
+                parts.erase(parts.begin() + i);
+            }
+        parts.push_back(part);
+    }
+    sort(parts.begin(), parts.end(), [](uint64_t a, uint64_t b) { return (a & (~a + 1)) < (b & (~b + 1)); });
+    return parts;
 }
 
 
@@ -1020,6 +1040,14 @@ bool CMonomialFile::WriteMonomialsFile(const CInternalData &id, string strFileNa
     /* This private/internal function writes the data from a CMonomialsList class as well as
        some basic information of the current geometry (taken from CInternalData) to a file. */
 
+    // Reading a large file with all combinations can take longer than calculating the parts.
+    const uint64_t combinations = ml.GetNumSupports();
+    if (combinations > MAX_COMBINATIONS && combinations > ml.nSteps)
+    {
+        CONSOLE_MSG_OUT("No monomial file is written for the " << combinations << " combinations of independent parts of the Stanley-Reisner ideal.");
+        return true;
+    }
+
     // The input can name any file. Only replace an empty file or another monomial file, which
     // may be incomplete or have a different version.
     ifstream existing(strFileName.c_str(), ios_base::in | ios_base::binary);
@@ -1046,11 +1074,12 @@ bool CMonomialFile::WriteMonomialsFile(const CInternalData &id, string strFileNa
     ofs << Header << DELIM << Version << DELIM << id.GetDimension() << DELIM;
     ofs << id.GetNumCoordinates() << DELIM << id.GetNumSRgens() << DELIM;
     for (uint64_t g : id.GetSRgens()) ofs << g << DELIM;
-    ofs << ml.monomials.size() << DELIM;
-    for (const auto &entry : ml.monomials)
+    const CMonomialsList::Supports supports = ml.GetCombinations();
+    ofs << supports.size() << DELIM;
+    for (const auto &entry : supports)
     {
-        ofs << entry.first << DELIM << entry.second.groups.size() << DELIM;
-        for (const auto &group : entry.second.groups)
+        ofs << entry.first << DELIM << entry.second.size() << DELIM;
+        for (const auto &group : entry.second)
             ofs << group.nGroup << DELIM << group.nFactor << DELIM;
     }
     ofs << EndFile;
@@ -1074,7 +1103,7 @@ bool CMonomialFile::ReadMonomialsFile(const CInternalData &id, string strFileNam
     }
 
     // Only install the cache once the entire file has been read successfully.
-    CMonomialsList loaded;
+    CMonomialsList::Supports loaded;
     size_t count;
     if (!(ifs >> count) || !count) return false;
     for (size_t i = 0; i < count; ++i)
@@ -1082,20 +1111,43 @@ bool CMonomialFile::ReadMonomialsFile(const CInternalData &id, string strFileNam
         uint64_t mask;
         size_t groups;
         if (!(ifs >> mask >> groups) || (mask & ~id.GetCompleteUnion()) ||
-            !groups || groups > dim + 1 || loaded.monomials.count(mask)) return false;
-        uint32_t previous = 0;
+            !groups || groups > dim + 1 || loaded.count(mask)) return false;
+        CohomGroups &list = loaded[mask];
         for (size_t j = 0; j < groups; ++j)
         {
             uint32_t degree;
             uint64_t factor;
             if (!(ifs >> degree >> factor) || degree > dim || !factor ||
-                (j && degree <= previous)) return false;
-            loaded.AddContribution(mask, degree, factor);
-            previous = degree;
+                (j && degree <= list.back().nGroup)) return false;
+            list.push_back(CohomContrib{degree, factor});
         }
     }
     if (!(ifs >> tag) || tag != EndFile) return false;
-    ml.monomials.swap(loaded.monomials);
+
+    // The supports inside one part are its own list, combined with the empty support of the
+    // others. The remaining entries have to be the combinations of these lists.
+    CMonomialsList split;
+    for (uint64_t vertices : id.GetIndependentParts())
+    {
+        CMonomialsList::Supports supports;
+        for (const auto &entry : loaded)
+            if (!(entry.first & ~vertices)) supports.insert(entry);
+        split.AddPart(vertices, supports, 0);
+    }
+    if (split.GetNumSupports() != count || split.GetHighestDegree() > dim) return false;
+    if (split.parts.size() > 1)
+    {
+        const CMonomialsList::Supports expected = split.GetCombinations();
+        for (const auto &entry : loaded)
+        {
+            const auto it = expected.find(entry.first);
+            if (it == expected.end() || it->second.size() != entry.second.size()) return false;
+            for (size_t j = 0; j < entry.second.size(); ++j)
+                if (it->second[j].nGroup != entry.second[j].nGroup || it->second[j].nFactor != entry.second[j].nFactor)
+                    return false;
+        }
+    }
+    ml.parts.swap(split.parts);
     return true;
 }
 
@@ -1103,51 +1155,158 @@ bool CMonomialFile::ReadMonomialsFile(const CInternalData &id, string strFileNam
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CMonomialsList::AddContribution(uint64_t monomial, uint32_t degree, uint64_t factor)
+void CMonomialsList::AddPart(uint64_t liVertices, Supports &supports, uint64_t steps)
 {
-    monomials[monomial].groups.push_back(CohomContrib{degree, factor});
+    parts.push_back(Part{liVertices, Supports()});
+    parts.back().supports.swap(supports);
+    nSteps += steps;
 }
 
 
-void CMonomialsList::PrintMonomialList(const CInternalData &id, bool bPrintFactors, bool bPrintRationals, bool bShortList) const
+CohomGroups CMonomialsList::Combine(const CohomGroups &a, const CohomGroups &b)
+{
+    // At most 63 generators bound the sum of all factors by 2^63.
+    map<uint32_t, uint64_t> sum;
+    for (const auto &x : a)
+        for (const auto &y : b)
+            sum[x.nGroup + y.nGroup] += x.nFactor * y.nFactor;
+    CohomGroups groups;
+    for (const auto &entry : sum) groups.push_back(CohomContrib{entry.first, entry.second});
+    return groups;
+}
+
+
+CMonomialsList::Supports CMonomialsList::GetCombinations() const
+{
+    Supports all;
+    all[0] = CohomGroups{CohomContrib{0, 1}};
+    for (const auto &part : parts)
+    {
+        Supports next;
+        for (const auto &a : all)
+            for (const auto &b : part.supports)
+                next[a.first | b.first] = Combine(a.second, b.second);
+        all.swap(next);
+    }
+    return all;
+}
+
+
+uint64_t CMonomialsList::GetNumSupports() const
+{
+    // The supports are distinct subsets of at most 63 coordinates.
+    uint64_t total = 1;
+    for (const auto &part : parts) total *= part.supports.size();
+    return total;
+}
+
+
+size_t CMonomialsList::GetHighestDegree() const
+{
+    size_t total = 0;
+    for (const auto &part : parts)
+    {
+        size_t highest = 0;
+        for (const auto &entry : part.supports) highest = max(highest, size_t(entry.second.back().nGroup));
+        total += highest;
+    }
+    return total;
+}
+
+
+vector<uint64_t> CMonomialsList::CountByDegree(size_t nDimension) const
+{
+    // Combine the sets of occupied degrees, stored as bit masks, instead of the supports.
+    map<uint64_t, uint64_t> sets;
+    sets[1] = 1;
+    for (const auto &part : parts)
+    {
+        map<uint64_t, uint64_t> own, next;
+        for (const auto &entry : part.supports)
+        {
+            uint64_t degrees = 0;
+            for (const auto &group : entry.second) degrees |= 1ull << group.nGroup;
+            ++own[degrees];
+        }
+        for (const auto &a : sets)
+            for (const auto &b : own)
+            {
+                uint64_t degrees = 0;
+                for (size_t i = 0; i <= nDimension; ++i)
+                    if (b.first >> i & 1) degrees |= a.first << i;
+                next[degrees] += a.second * b.second;
+            }
+        sets.swap(next);
+    }
+    vector<uint64_t> count(nDimension + 1, 0);
+    for (const auto &entry : sets)
+        for (size_t i = 0; i <= nDimension; ++i)
+            if (entry.first >> i & 1) count[i] += entry.second;
+    return count;
+}
+
+
+void CMonomialsList::PrintMonomialList(const CInternalData &id) const
+{
+    if (parts.size() < 2 || GetNumSupports() <= MAX_COMBINATIONS)
+    {
+        PrintSupports(id, GetCombinations());
+        return;
+    }
+    MSG_OUT("    The " << GetNumSupports() << " contributing monomials are the products of one monomial from each of these lists.");
+    for (const auto &part : parts)
+        PrintSupports(id, part.supports);
+}
+
+
+void CMonomialsList::PrintSupports(const CInternalData &id, const Supports &supports)
 {
     // One denominator can appear in more than one group.
     struct Term
     {
-        uint64_t mask, factor, count, dual;
+        uint64_t mask, factor;
     };
     vector<vector<Term> > byDegree(id.GetDimension() + 1);
-    for (const auto &entry : monomials)
-    {
-        const MonomialContributions &data = entry.second;
-        for (const auto &group : data.groups)
-            byDegree[group.nGroup].push_back(Term{entry.first, group.nFactor, data.nRationals, data.nRationalsDual});
-    }
+    for (const auto &entry : supports)
+        for (const auto &group : entry.second)
+            byDegree[group.nGroup].push_back(Term{entry.first, group.nFactor});
 
-    MSG_OUT("    The " << monomials.size() << " contributing monomials to the " << id.GetDimension() << "-dimensional variety are:");
+    MSG_OUT("    The " << supports.size() << " contributing monomials to the " << id.GetDimension() << "-dimensional variety are:");
     for (size_t degree = 0; degree < byDegree.size(); ++degree)
     {
         MSG_OUT("        H^" << degree << "(X) has " << byDegree[degree].size() << " contributing monomials:");
         for (const auto &term : byDegree[degree])
         {
-            if (bShortList && !term.count && !term.dual) continue;
             const string name = id.Int64ToMonomialPadded(term.mask);
-            if (bPrintRationals)
-            {
-                MSG_OUT("            " << name << " factor " << term.factor << " * " << term.count
-                        << " rationals = contribution " << term.factor * term.count
-                        << "  |  factor " << term.factor << " * " << term.dual
-                        << " dual rationals = contribution " << term.factor * term.dual);
-            }
-            else if (bPrintFactors && term.factor != 1)
-            {
+            if (term.factor != 1)
                 MSG_OUT("            " << name << "   factor " << term.factor);
-            }
             else
-            {
                 MSG_OUT("            " << name);
-            }
         }
+    }
+}
+
+
+void CMonomialsList::PrintContributions(const CInternalData &id, const RationalsMap &rationals) const
+{
+    /* This function lists the monomials with rational functions for one of the requests. The
+       numbers in the headings refer to all monomials. */
+
+    const vector<uint64_t> count = CountByDegree(id.GetDimension());
+    MSG_OUT("    The " << GetNumSupports() << " contributing monomials to the " << id.GetDimension() << "-dimensional variety are:");
+    for (size_t degree = 0; degree < count.size(); ++degree)
+    {
+        MSG_OUT("        H^" << degree << "(X) has " << count[degree] << " contributing monomials:");
+        for (const auto &entry : rationals)
+            for (const auto &group : entry.second.groups)
+            {
+                if (group.nGroup != degree) continue;
+                const uint64_t n = entry.second.nRationals, dual = entry.second.nRationalsDual;
+                MSG_OUT("            " << id.Int64ToMonomialPadded(entry.first) << " factor " << group.nFactor << " * " << n
+                        << " rationals = contribution " << group.nFactor * n
+                        << "  |  factor " << group.nFactor << " * " << dual
+                        << " dual rationals = contribution " << group.nFactor * dual);
+            }
     }
 }
 
