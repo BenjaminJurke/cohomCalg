@@ -642,8 +642,8 @@ void CGeometry::PrintWarnings() const
         WARN_OUT("The ambient space is singular at " << where(singularX) << (id.GetEquations().empty() ? "" : ", and S contains such points")
                  << ". The results are those of the singular space without a resolution.");
     if (singular != NONE && excess == NONE && needsSmooth)
-        WARN_OUT("S is singular at " << where(singular) << " for all equations with " << given << ". The results for the tangent bundle, "
-                 "its dual, powers and endomorphisms and for Hodge numbers are only valid for a smooth S.");
+        WARN_OUT("S is singular at " << where(singular) << " for all equations with " << given << "."
+                 << (equivariant ? " Results of 'cohom' for the tangent bundle and Hodge numbers assume a smooth S." : ""));
     if (!notChecked.empty())
         WARN_OUT("The program did not completely check that "
                  << (id.GetEquations().empty() ? "the ambient space is smooth" : needsSmooth ? "S is a smooth complete intersection" :

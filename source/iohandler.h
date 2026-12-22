@@ -148,6 +148,7 @@ class CInternalData
     const std::vector<std::vector<int32_t> > &GetMonadConstraints() const { return vMonadConstraints; }
     uint64_t GetMonadTrivial() const                                      { return numMonadTrivial; }
     const std::vector<BundleRequest> &GetBundleRequests() const           { return vBundleRequests; }
+    std::string RequestName(const BundleRequest &request) const;           // with the charges and characters
     const std::vector<Action> &GetActions() const                         { return vActions; }
 
     // Data input

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <map>
 #include <stdexcept>
+#include <sstream>
 
 #include "iohandler.h"
 #include "tokenizer.h"
@@ -944,7 +945,7 @@ bool CInputFile::ParseInput(const char *pInputData)
 
 	if (nVertexCmds > CCmdLineArguments::GetMaxVertices())     { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxVertices() << " coordinates exceeded."); return false; }
 	if (vSRideal.size() > CCmdLineArguments::GetMaxSRgens())   { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxSRgens() << " SR generators exceeded."); return false; }
-	if (nAmbientCohomCmds > CCmdLineArguments::GetMaxCohoms()) { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxCohoms() << " requested cohomologies exceeded."); return false; }
+	if (nAmbientCohomCmds + vBundleRequests.size() > size_t(CCmdLineArguments::GetMaxCohoms())) { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxCohoms() << " requested cohomologies exceeded."); return false; }
 
     return true;
 }
@@ -1251,11 +1252,11 @@ void CInternalData::PrintInternalData()
 
     MSG_OUT("");
 
-    // And finally we print the list of all requested ambient cohomologies
+    // And finally we print the list of all requested cohomologies
     size_t numAmbCohoms = vTargetDivisors.size();
     if (numAmbCohoms == 1)
         MSG_OUT("    There is " << numAmbCohoms << " ambient space sheaf cohomology requested:");
-    else
+    else if (numAmbCohoms > 1)
         MSG_OUT("    There are " << numAmbCohoms << " ambient space sheaf cohomologies requested:");
     for (size_t i=0; i<numAmbCohoms; i++)
     {
@@ -1272,6 +1273,47 @@ void CInternalData::PrintInternalData()
 
         MSG_OUT(strLine << " ))");
     }
+    if (vBundleRequests.empty()) return;
+
+    if (numAmbCohoms) MSG_OUT("");
+    const auto list = [](const vector<vector<int32_t> > &bundles)
+    {
+        ostringstream out;
+        for (const auto &charges : bundles)
+        {
+            out << (&charges == &bundles[0] ? "(" : ", (");
+            for (size_t j = 0; j < charges.size(); ++j) out << (j ? "," : "") << charges[j];
+            out << ")";
+        }
+        return out.str();
+    };
+    MSG_OUT("    Equations of the subvariety S:  " << (vEquations.empty() ? "none" : list(vEquations)));
+    if (!vMonadCharges.empty())
+        MSG_OUT("    Monad:  [" << list(vMonadCharges) << "], [" << list(vMonadConstraints) << "], " << numMonadTrivial);
+    for (const auto &action : vActions)
+        MSG_OUT("    Action of order " << action.order << ":  " << list({action.weights})
+                << (action.equations.empty() ? "" : ", " + list({action.equations})));
+    MSG_OUT("    Number of requests on S:  " << vBundleRequests.size());
+    for (const auto &request : vBundleRequests)
+        MSG_OUT("        " << (request.equivariant ? "equivariantcohom " : "cohom ") << RequestName(request)
+                << (request.simple ? " simple" : "") << (request.generic ? " generic" : ""));
+}
+
+string CInternalData::RequestName(const BundleRequest &request) const
+{
+    vector<int32_t> charges = request.charges;      // empty without a twist
+    charges.resize(max(charges.size(), numGLSMch));
+    const bool isLine = request.type == LINE_BUNDLE;
+    ostringstream name;
+    name << request.name;
+    if (isLine || any_of(charges.begin(), charges.begin() + numGLSMch, [](int32_t charge) { return charge != 0; }))
+    {
+        name << (isLine ? "(" : " x O(");
+        for (size_t j = 0; j < numGLSMch; ++j) name << (j ? "," : "") << charges[j];
+        name << ")";
+    }
+    for (size_t j = numGLSMch; j < charges.size(); ++j) name << (j > numGLSMch ? "," : ", character ") << charges[j];
+    return name.str();
 }
 
 string CInternalData::PrintInternalDataAsMathematicaScriptInput()

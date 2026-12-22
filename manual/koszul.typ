@@ -181,7 +181,7 @@ vertex x7 | GLSM: (0,1);   srideal [x1*x6, x2*x3*x4*x5*x7];
     Monad: There is no bundle for the charges of the monad. The
     Euler characteristic of its exterior power 2 would be wrong.
 ```
-A bundle of rank two with a trivial determinant satisfies $V tilde.equiv V^*$. Serre duality on the Calabi–Yau threefold then gives the Euler characteristic 0, but the charges give $-100$. For each $p$ from the rank of $V$ to the dimension of $S$, the program compares the Euler characteristic of $Lambda^p V^*$ with that of $det V^*$ or zero. All charges pass this test if the rank is at least $dim S$, see #see(<warnings>).
+A bundle of rank two with a trivial determinant satisfies $V tilde.equiv V^*$. Serre duality on the Calabi–Yau threefold then gives the Euler characteristic 0, but the charges give $-100$. For each $p$ from the rank of $V$ to the dimension of $S$, the program compares the Euler characteristic of $Lambda^p V^*$ with that of $det V^*$ or zero. It also tests whether general maps have the full rank at each point of $S$, see #see(<warnings>).
 
 #pagebreak()
 = Read open dimensions <unknowns>
@@ -226,7 +226,7 @@ The result is only valid if the bundle is simple. The exact sequences cannot con
         for general equations, computed with random coefficients
         modulo two primes
 ```
-Here the word `simple` is not needed, because the calculation finds $h^0=1$. If the sequences already fix all dimensions, the result has no such line and holds for all equations. The program then computes no maps and does not test whether the bundle exists.
+Here the word `simple` is not needed, because the calculation finds $h^0=1$. If the sequences already fix all dimensions, the result has no such line and holds for all equations.
 
 == What the result means
 General equations are all except those that satisfy certain additional algebraic conditions. For special equations or maps the dimensions can be larger. The next bundle $V$ on the quintic is the kernel of a map $cal(O)_S (1)^5 arrow.r cal(O)_S (5)$. Five polynomials of degree 4 define this map.
@@ -360,7 +360,7 @@ cohom Tangent;
 #tab((1.25fr, 2.2fr), ([The warning says that], [Consequence]),
   [$S$ is empty], [General equations have no common solution. All dimensions vanish.],
   [$S$ is not a complete intersection], [Its dimension is too large. There is an error in place of a result.],
-  [$S$ is singular], [Line bundles are still correct. The tangent bundle, its powers and endomorphisms and the Hodge numbers are not.],
+  [$S$ is singular], [Line bundles are still correct. For the tangent bundle, its powers and endomorphisms and the Hodge numbers there is an error in place of a result.],
   [the ambient space is singular], [$S$ contains singular points of $X$. The results belong to the singular space.],
   [the charges of the other coordinates only generate a sublattice], [The results belong to an orbifold with a group that fixes a divisor.],
   [the check is not complete], [The fan or the polynomials are too large, all charges together only generate a sublattice, or the ideal does not belong to a complete simplicial fan.],
@@ -372,7 +372,7 @@ $X$ splits into the orbits of a torus, one for each cone of the fan. On each orb
 == What remains your task
 - The test is about general equations. Special equations of the same degrees can define a singular $S$.
 - The charges have to describe a complete simplicial fan as on #see(<formula>).
-- The maps of a monad need the full rank at each point of $S$. The program only compares Euler characteristics, see #see(<monads>). This test finds nothing if the rank of $V$ is at least $dim S$. For example, there is no nonzero map $cal(O)_S (2)^4 arrow.r cal(O)_S (1)$ on the quintic, but the program prints $(55,0,0,0)$ for `[(2),(2),(2),(2)], [(1)], 0`. With `generic` it tests more if the sequences leave dimensions open, see #see(<maps>).
+- The maps of a monad need the full rank at each point of $S$. The program tests this in the same way for general polynomials as entries, and it prints an error if no maps have the full rank. For $r>0$ with a second list it tests $alpha$ and $beta$ separately and does not know whether there are such maps with $beta alpha = 0$.
 - The word `simple` is your own statement.
 - If the sequences have no solution at all, one of the assumptions fails. The program prints this in place of a result.
 

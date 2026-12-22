@@ -859,11 +859,35 @@ ambientcohom O(0,0,0);
 
         # The surface y=0 satisfies both equations.
         result = self.compute(surface + "subvariety [(-1,1),(-1,2)]; cohom O(0,0);", "--integrated", "--nomonomfile")
-        self.assertIn('{"O",{False,"The equations do not define a complete intersection."}}', result.stdout)
+        self.assertIn('{"O(0,0)",{False,"The equations do not define a complete intersection."}}', result.stdout)
 
         result = self.invoke(plane + "subvariety [(3)]; action 5 (0,0,0), (1); equivariantcohom O(0);", "--integrated")
         self.assertEqual(result.returncode, 1)
         self.assertIn("There is no polynomial with the charges and characters of an equation", result.stderr)
+
+        # The general cubic is smooth, but the one with this character is not.
+        source = plane + "subvariety [(3)]; action 2 (0,0,1), (1); cohom Tangent; equivariantcohom Tangent;"
+        output = self.compute(source, "--integrated", "--nomonomfile").stdout
+        error = '{False,"S is singular for all equations with these charges and characters."}'
+        self.assertEqual(output, '{True,{"Tangent",{1,1},{}},{"Tangent, character 0",%s},{"Tangent, character 1",%s}}' % (error, error))
+
+    def test_list_of_bundle_requests(self):
+        source = self.simplex(1, 1, 1, 1, 1) + "subvariety [(2),(3)]; monad [(1),(1)], [(2)], 0; action 5 (0,1,2,3,4), (0,1);"
+        source += "cohom Monad(1) generic; cohom EndTangent simple; equivariantcohom O(-1);"
+        output = self.compute(source, "--verbose1", "--nomonomfile", "--maxcohoms=7").stdout
+        self.assertNotIn("ambient space sheaf", output)
+        self.assertIn("""
+    Equations of the subvariety S:  (2), (3)
+    Monad:  [(1), (1)], [(2)], 0
+    Action of order 5:  (0,1,2,3,4), (0,1)
+    Number of requests on S:  3
+        cohom Monad x O(1) generic
+        cohom EndTangent simple
+        equivariantcohom O(-1)
+""", output)
+        result = self.invoke(source, "--maxcohoms=2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Maximum allowed number of 2 requested cohomologies exceeded.", result.stderr)
 
     def test_geometry_with_many_cones(self):
         # The first two spaces have 63 maximal cones, the third one has 2**31.
@@ -968,9 +992,8 @@ ambientcohom O(0,0,0);
             source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdef", columns.split(";")))
             source += f"srideal [{ideal}];\nsubvariety [{equations}];\n"
             with self.subTest(equations=equations):
-                before, after = self.bundles(source, request, request + " generic")
-                self.assertNotEqual(before[1][0], "False")
-                self.assertEqual(after[1], ["False", error])
+                for result in self.bundles(source, request, request + " generic"):
+                    self.assertEqual(result[1], ["False", error])
                 if equations == "(-1,3)":
                     # Line bundles only need a complete intersection. The equation is a multiple of e,
                     # and the product of e and the classes 1/(d^4*e) is zero.

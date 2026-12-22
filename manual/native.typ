@@ -100,7 +100,7 @@ Write an uppercase letter `O` and $r$ signed integer charges for each divisor. I
   [Coordinates and SR generators], [At most 63 of each],
   [Charges per coordinate], [From 1 to $n-1$ for $n$ coordinates],
   [Each charge or twist component], [From $-1,048,576$ to $+1,048,576$ inclusive],
-  [Requests and file length], [Up to 1,024 `ambientcohom` requests and fewer than 10,000 lines],
+  [Requests and file length], [Up to 1,024 requests and fewer than 10,000 lines],
 )
 #caption[The parser checks syntax and sizes. It assumes that the charges are independent and describe the specified fan. It cannot certify completeness, smoothness or the Cartier property.]
 
@@ -123,7 +123,7 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--mathematica`], [Print additional assignments for the historical script.],
   [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
-  [`--maxcohoms=N`], [Set a limit for `ambientcohom` requests from 1 to 1,024. Versions before v0.41 reject values above 64.],
+  [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
   [`--threads=N`], [Compute up to N requests at the same time, from 1 to 256. The default is 1.],
 )
 #caption[These values are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]

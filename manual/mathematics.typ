@@ -250,7 +250,7 @@ The program finds the ranks by elimination modulo 2147483647 and 2147483629. For
 - The lower half of the dimensions comes from the bundle and the upper half from its Serre dual. If $dim S$ is odd, the Euler characteristic tests them. Otherwise it gives the middle dimension.
 - The result has to satisfy the linear system on #see(<sequences>).
 
-The program also tests whether $S$ is smooth and the bundle exists. This is clear if the monomials of each random polynomial have no common zero and the rank of a monad bundle is at least $dim S$. Otherwise the program computes the exterior power $Lambda^(n+1) V^*$ for the rank $n$ of $V$, which has to vanish. If this takes too long, a note says that it was not tested.
+All this needs a complete intersection $S$, for the tangent bundle also a smooth one, and maps of the full rank. The test on #see(<warnings>) decides this before the calculation. If the test is not complete, the result says so with a note.
 
 #pagebreak()
 = Troubleshoot a calculation <limits>

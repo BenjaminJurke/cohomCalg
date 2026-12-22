@@ -444,16 +444,7 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
     const size_t numCharges = id.GetNumGLSMch();
     const Charges &twist = request.charges;
     const bool twisted = count(twist.begin(), twist.begin() + numCharges, 0) != ptrdiff_t(numCharges);
-    ostringstream name;
-    name << request.name;
-    if (twisted || request.type == CInternalData::LINE_BUNDLE)
-    {
-        name << (request.type == CInternalData::LINE_BUNDLE ? "(" : " x O(");
-        for (size_t j = 0; j < numCharges; ++j) name << (j ? "," : "") << twist[j];
-        name << ")";
-    }
-    for (size_t j = numCharges; j < twist.size(); ++j) name << (j > numCharges ? "," : ", character ") << twist[j];
-    result.name = name.str();
+    result.name = id.RequestName(request);
     // The symmetries of the Hodge numbers fix more unknowns for the tangent bundle.
     switch (request.type)
     {
@@ -679,14 +670,14 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         if (!request.tangent && !monadError.empty()) throw domain_error(monadError);
         // Singular points of X are allowed. S is an orbifold if its equations are smooth
         // in the homogeneous coordinates, and the same theorems hold for it.
+        const CGeometry &general = *geometries[request.equivariant];
+        const bool needsSmooth = request.tangent && request.type != CInternalData::LINE_BUNDLE;
+        if (needsSmooth && general.singular != CGeometry::NONE)
+            throw domain_error(string("S is singular for all equations with these charges") +
+                               (request.equivariant ? " and characters." : "."));
         string assumption;
         if (request.generic)
         {
-            const CGeometry &general = *geometries[request.equivariant];
-            const bool needsSmooth = request.tangent && request.type != CInternalData::LINE_BUNDLE;
-            if (needsSmooth && general.singular != CGeometry::NONE)
-                throw domain_error(string("S is singular for all equations with these charges") +
-                                   (request.equivariant ? " and characters." : "."));
             if (!general.notChecked.empty() && !id.GetEquations().empty())
                 assumption = needsSmooth ? "S is a smooth complete intersection" : "S is a complete intersection";
             if (!request.tangent && !mapsChecked)
@@ -720,7 +711,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         {
             result.error = string("Arithmetic overflow: ") + e.what() + ".";
         }
-        if (!result.error.empty()) result.name = request.name;
+        if (!result.error.empty()) result.name = id.RequestName(request);
         out.push_back(result);
     }
     return true;
