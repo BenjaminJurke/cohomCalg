@@ -93,7 +93,7 @@ Declare the coordinates first. Supply exactly one `srideal` statement. List each
 ambientcohom O(-2,0);
 monomialfile "surface.monoms";
 ```
-Write an uppercase letter `O` and $r$ signed integer charges for each divisor. Include at least one request. The optional `monomialfile` statement takes a quoted path or the word `off`. Use it at most once. See #see(<cache>) for reuse across requests.
+Write an uppercase letter `O` and $r$ signed integer charges for each divisor. Include at least one request. The optional `monomialfile` statement takes a quoted path or the word `off`. Use it at most once. An existing file with other contents is left unchanged. See #see(<cache>) for reuse across requests.
 
 == Limits in the native parser
 #tab((1.2fr, 1.9fr), ([Quantity], [Allowed values]),
@@ -125,6 +125,7 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
   [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
 )
+#caption[Limits are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]
 
 == Diagnostic levels
 The last of `--hideinput` and the `--verbose` settings wins. Higher levels include lower ones. For a fresh trace, add `--nomonomfile`.
@@ -170,4 +171,4 @@ run = subprocess.run(
 if not run.stdout.startswith("{True,"):
     raise ValueError(run.stderr or run.stdout)
 ```
-#note("Check both streams.", warn: true)[An error may produce `{False,"..."}` or leave stdout empty. Treat a nonzero exit as a failure. Integrated mode suppresses verbose listings and timings. Combining it with `--mathematica` adds text before the result.]
+#note("Check both streams.", warn: true)[An invalid option, input or calculation produces `{False,"..."}` with the reason on stderr. Versions before v0.42 leave stdout empty in some of these cases, and so does a run that is killed. Treat a nonzero exit as a failure. Integrated mode suppresses verbose listings and timings. Combining it with `--mathematica` adds text before the result.]

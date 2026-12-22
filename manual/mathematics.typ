@@ -195,7 +195,7 @@ Copy `examples/P31SU8.in` to `su8.in` in the release directory. Then run
 By default the first run writes `su8.in.monoms`. The next run can reuse its multiplicities and count points for both requested divisors. When using only `--in`, give an explicit `monomialfile` path if you want a cache.
 
 - Format 10002 records the dimension, counts of coordinates and generators, ordered generator masks and the support factors in each degree. It omits charges and divisors. Reordering the SR generators can cause a cache miss.
-- Files from v0.33 and v0.40 are compatible with v0.41. Files from v0.32 are rejected and recomputed. Use `--nomonomfile` for an independent fresh run.
+- Files from v0.33 to v0.41 are compatible with v0.42. Files from v0.32 are rejected and recomputed. Other nonempty files are never overwritten. Use `--nomonomfile` for an independent fresh run.
 - In a batch the program retains results for all twists, including per-support counts. Split a large scan into smaller batches to limit memory use.
 
 #note[What to expect on SU(8).][There are 4,472 supports with nonzero multiplicities. Of these, 152 have complete cancellation in the alternating sum and 16 have partial cancellation. For the trivial bundle only the empty support contributes a point.]
@@ -216,7 +216,7 @@ Use the zero divisor as a first check on a complete toric variety. It should giv
 == Large numbers or failed counting
 The dimension accumulator checks the unsigned 64-bit limit before adding a weighted count. Intermediate arithmetic also has finite range. A failure during rational function counting can indicate an unbounded problem, inconsistent geometry or arithmetic overflow.
 
-#note("A small answer can still overflow.", warn: true)[On $(PP^1)^5$ take two columns $e_j$ for each factor and forbid the pair. Replace each of the first four rows by $Q_j + 100000 Q_(j+1)$ simultaneously. The transformation has determinant one, yet its inverse contains $10^20$. With the trivial divisor, the program can abort in PolyLib before returning $(1,0,0,0,0,0)$.]
+#note("A small answer can still overflow.", warn: true)[On $(PP^1)^5$ take two columns $e_j$ for each factor and forbid the pair. Replace each of the first four rows by $Q_j + 100000 Q_(j+1)$ simultaneously. The transformation has determinant one, yet its inverse contains $10^20$. With the trivial divisor, the program stops with an overflow error from PolyLib instead of returning $(1,0,0,0,0,0)$. Versions before v0.42 abort.]
 
 Use a simpler integral basis when possible. For a unimodular matrix $A$, replace both $Q$ by $A Q$ and $D$ by $A D$. The exponent solutions are unchanged. Dividing a charge by an arbitrary integer can change the grading.
 

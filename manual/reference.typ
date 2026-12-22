@@ -50,6 +50,7 @@ Run `make clean` before changing compilers or build flags. The default build and
   [v0.33 · Dec 2026], [Signed boundaries recover all surviving degrees. Counts above 32 bits are preserved. Updated PolyLib and standalone release builds.],
   [v0.40 · Dec 2026], [Sparse union tables, induced homology and projection with integer lifting. The v0.33 cache format remains usable.],
   [v0.41 · Dec 2026], [Syntax errors replace two aborts on malformed input. Error excerpts end with the input. An `srideal` list requires its closing bracket and `*` between names. `--maxcohoms` accepts values up to 1,024. The duplicate name error shows the name.],
+  [v0.42 · Dec 2026], [Integers beyond 64 bits are rejected everywhere. PolyLib overflow is an error. `monomialfile` keeps unrelated files.],
 )
 
 == What has been checked
