@@ -34,7 +34,7 @@ CohomologyOf["LineBundle", P111113, {{},{2,8}}, "Verbose-1"]
 
 An empty list of defining equations asks for the ambient space. The expected dimensions are `{636,0,0,0,0,0}`. Replace the empty list by `ci` to restrict to the common zero locus of two divisors of class $(1,4)$.
 
-#note[Scope of the examples.][The notebook is a historical companion. The examples below use its definitions and saved results, with independent checks of selected ambient counts. Compatibility with a particular Wolfram installation needs a local run.]
+#note[Scope of the examples.][The notebook is a historical companion. The examples below use its definitions and saved results, with independent checks of selected ambient counts. The corrections in v0.42 were tested with the free program Mathics. Compatibility with a particular Wolfram installation needs a local run.]
 
 #pagebreak()
 = Restrict a line bundle <koszul>
@@ -68,11 +68,11 @@ CohomologyOf["LineBundle", P111113, {ci,{2,8}}, "Verbose3"]
 )
 The higher ambient groups vanish. Consequently $636-2 dot 75+1=487$ and the restricted dimensions are $(487,0,0,0)$.
 
-#note("Check the geometry.", warn: true)[The notebook does not test transversality. When several adjacent groups in a long exact sequence are nonzero, exactness alone may leave undetermined map ranks. Preserve symbolic parameters until there is geometric information to fix them.]
+#note("Check the geometry.", warn: true)[The notebook does not test transversality. Tangent bundles and Hodge numbers also need a smooth $S$. If $S$ meets singularities of a weighted space, the numbers do not include a resolution. When several adjacent groups in a long exact sequence are nonzero, exactness alone may leave undetermined map ranks. Preserve symbolic parameters until there is geometric information to fix them.]
 
 #pagebreak()
 = Equivariant line bundles <characters>
-#lead[For a compatible finite group action and a chosen lift to the line bundle, split the cohomology into invariant classes and the remaining classes. The coordinate action must preserve the geometry.]
+#lead[For a compatible finite group action and a chosen lift to the line bundle, split the cohomology into invariant classes and the remaining classes. The action multiplies each coordinate by a root of unity.]
 
 == A sign change on the ambient fivefold
 With the ambient data on #see(<notebook>), use the involution $x_7 mapsto -x_7$ and leave the other six coordinates fixed. Supply one image per coordinate.
@@ -86,7 +86,7 @@ CohomologyOf["EquivariantLineBundle", P111113,
   [$H^0$], [25], [11], [36],
   [$H^4$], [155], [250], [405],
 )
-All other groups vanish. The notebook stores the two parts in that order. The totals agree with the ambient calculation. For this diagonal action, even exponents of $x_7$ give the invariant terms, including when the exponent is negative.
+All other groups vanish. The notebook stores the two parts in that order. The totals agree with the ambient calculation. Even exponents of $x_7$ give the invariant terms, including when the exponent is negative. The notebook rejects actions that permute coordinates. On a complete intersection it assumes that every equation is invariant.
 
 == A character check with multiplicity two
 On $"dP"_3$ from #see(<delpezzo>), take $D=(-5,-1,-1,-1)$. Multiply $u_2$ and $u_6$ by the same primitive cube root of unity $omega$. This is the action of equation 128 in #arxiv("1010.3717") after translating its coordinate labels. Write the exponent vector as
@@ -112,9 +112,9 @@ Each character occurs four times, as in equation 134 of the paper. The invariant
 CohomologyOf["TangentBundle", P111113, ci, "Calabi-Yau"]
 CohomologyOf["Lambda0CotangentBundle", P111113, ci, "Calabi-Yau"]
 ```
-The examples in the original manual give $(0,86,2,0)$ for $T_S$ and $(1,0,0,1)$ for $Lambda^0 T_S^* = cal(O)_S$. Use `"Lambda1CotangentBundle"` and `"Lambda2CotangentBundle"` for the first two positive powers. Pass `"EndTangentBundle"` to study $op("End")(T_S)$.
+The examples in the original manual give $(0,86,2,0)$ for $T_S$ and $(1,0,0,1)$ for $Lambda^0 T_S^* = cal(O)_S$. Use `"Lambda1CotangentBundle"` and `"Lambda2CotangentBundle"` for the first two positive powers. Pass `"EndTangentBundle"` to study $op("End")(T_S)$, which the notebook expects to have one section. Use an empty list in place of `ci` for the ambient variety.
 
-The optional `"Calabi-Yau"` string supplies a geometric assumption. Leave the default `"Unknown"` when it is unjustified. Use an empty list in place of `ci` for the ambient variety.
+With `"Calabi-Yau"` or `"Stable"` the first and the last group vanish. For the bundles above this needs a trivial canonical class and $h^i (cal(O)_S)=0$ for $0<i<dim S$. Otherwise the notebook ignores the string. The default is `"Unknown"`.
 
 == A monad and its dual
 Write a monad on $S$ with maps $alpha$ and $beta$ whose composition vanishes,
@@ -126,10 +126,11 @@ The bundle in the middle is $V = ker beta \/ op("im") alpha$ when the maps have 
 ```
 charges = {{1,0},{0,1},{0,1},{0,1},{0,2}};
 constraints = {{1,5}};
-data = {ci,charges,constraints,2};
+data = {ci,charges,constraints,1};
 CohomologyOf["Lambda1DualMonadBundle", P111113, data,
              "Unknown", "Verbose1"]
 ```
+The result is $(0,1,101+a,a)$. Here `"Stable"` states that $V$ is stable and gives $a=0$. The notebook does not test if the bundle exists, see #see(<verbose>).
 
 #tab((1.45fr, 1.65fr), ([Type in the v0.3 notebook], [Bundle or calculation]),
   [`"MonadBundle"`], [Middle cohomology $V$],
@@ -139,8 +140,7 @@ CohomologyOf["Lambda1DualMonadBundle", P111113, data,
   [`"ExactMonadBundle"`], [Kernel of $beta$ with $r=0$],
   [`"Lambda2ExactMonadBundle"`], [Exterior square of this kernel],
 )
-#caption[For the exact case pass `{ci,charges,constraints}`. The historical manual used different names for exterior powers. Check whether the required bundle is the dual before choosing a routine.]
-
+#caption[For the exact case pass `{ci,charges,constraints}`. The historical manual used different names for exterior powers.]
 #pagebreak()
 = A fourfold and its Hodge diamond <hodge>
 #lead[The following complete intersection from #arxiv("0912.3524") recovers the fourfold example of the original manual. Two equations in a six-dimensional toric variety define the fourfold.]
@@ -195,4 +195,6 @@ An exact fragment $0 arrow.r A arrow.r B arrow.r C arrow.r E arrow.r 0$ with mid
 $ dim A = dim B - op("rank") f, quad dim E = dim C - op("rank") f. $
 Even if $dim B$ and $dim C$ are known, the rank of $f$ can remain undetermined. The ambiguity may depend on the chosen defining sections or bundle maps.
 
-The original monad discussion illustrates the form $(0,2,102+a,a)$. The index is 100 for every $a$. Exactness and nonnegative dimensions give constraints, while an explicit map or an independent argument may be needed to fix $a$. This is distinct from the native secondary multiplicities on #see(<solver>), whose boundary ranks are computed.
+The monad on #see(<monads>) illustrates this with $(0,1,101+a,a)$. The index is 100 for every $a$. Exactness and nonnegative dimensions give constraints, while an explicit map or an independent argument may be needed to fix $a$. Here $a=h^3(V^*)=h^0(V)$ vanishes because $V=Lambda^2 V^*$ for rank three and trivial determinant, and $h^0(Lambda^2 V^*)=0$. This is distinct from the native secondary multiplicities on #see(<solver>), whose boundary ranks are computed.
+
+#note("Does the bundle exist?", warn: true)[The original manual uses this monad with $r=2$ and finds $(0,2,102+a,a)$. A bundle $V$ of rank two with trivial determinant satisfies $V=V^*$, and duality on the Calabi–Yau threefold then gives index 0 instead of 100. Hence there is no such bundle. The notebook does not detect this.]

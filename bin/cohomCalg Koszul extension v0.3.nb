@@ -10,10 +10,10 @@
 NotebookFileLineBreakTest
 NotebookFileLineBreakTest
 NotebookDataPosition[       145,          7]
-NotebookDataLength[    980922,      21111]
-NotebookOptionsPosition[    979009,      21050]
-NotebookOutlinePosition[    979386,      21066]
-CellTagsIndexPosition[    979343,      21063]
+NotebookDataLength[    940330,      20287]
+NotebookOptionsPosition[    938622,      20233]
+NotebookOutlinePosition[    938999,      20249]
+CellTagsIndexPosition[    938956,      20246]
 WindowFrame->Normal*)
 
 (* Beginning of Notebook Content *)
@@ -4030,6 +4030,94 @@ FontColor->RGBColor[1, 0, 0]]\)\>\"", "]"}], ";",
          "]"}]}], "\[IndentingNewLine]", "]"}]}], "\[IndentingNewLine]", 
      "\[IndentingNewLine]", "]"}]}], "\[IndentingNewLine]", 
    "\[IndentingNewLine]", 
+   RowBox[{"(*", 
+    RowBox[{"Both", " ", "functions", " ", "decide", " ", "which", " ", "assumptions", " ", "hold", " ", "for", " ", "the", " ", "geometry"}], "*)"}], "\[IndentingNewLine]", 
+   RowBox[{
+    RowBox[{
+     RowBox[{
+      "TrivialCanonicalQ", "[",
+      RowBox[{"AmbientSpace_", ",", "ComplInters_"}], "]"}], ":=", RowBox[{
+      RowBox[{
+       "Total", "[",
+       RowBox[{"AmbientSpace", "[", RowBox[{"[", "3", "]"}], "]"}], "]"}],
+      "\[Equal]", RowBox[{
+       "Total", "[", RowBox[{
+        "Join", "[", RowBox[{
+         "ComplInters", ",", RowBox[{
+          "{", RowBox[{
+           "0", "*", RowBox[{
+            "AmbientSpace", "[", RowBox[{"[", RowBox[{"3", ",", "1"}], "]"}],
+            "]"}]}], "}"}]}], "]"}], "]"}]}]}], ";"}], "\[IndentingNewLine]", 
+   RowBox[{
+    RowBox[{
+     RowBox[{
+      "VanishingQ", "[", RowBox[{
+       "BundleType_", ",", "Type_", ",", "AmbientSpace_", ",", "ComplInters_"}],
+      "]"}], ":=", RowBox[{
+      "Module", "[", RowBox[{
+       RowBox[{"{", RowBox[{"h", ",", "d"}], "}"}], ",", RowBox[{
+        RowBox[{
+         "If", "[", RowBox[{
+          RowBox[{
+           RowBox[{"Type", "\[NotEqual]", "\"\<Calabi-Yau\>\""}], "&&",
+           RowBox[{"Type", "\[NotEqual]", "\"\<Stable\>\""}]}], ",",
+          RowBox[{"Return", "[", "False", "]"}]}], "]"}], ";",
+        "\[IndentingNewLine]", RowBox[{
+         "If", "[", RowBox[{
+          RowBox[{
+           RowBox[{
+            RowBox[{
+             "Position", "[", RowBox[{
+              RowBox[{
+               "{", RowBox[{
+                "\"\<TangentBundle\>\"", ",", "\"\<CotangentBundle\>\"", ",",
+                "\"\<Lambda1CotangentBundle\>\"", ",",
+                "\"\<Lambda2CotangentBundle\>\""}], "}"}], ",", "BundleType"}],
+             "]"}], "\[Equal]", RowBox[{"{", "}"}]}], "||",
+           RowBox[{"LineBundleCollector", "[", RowBox[{"[", "1", "]"}], "]"}]}],
+          ",", RowBox[{"Return", "[", "True", "]"}]}], "]"}], ";",
+        "\[IndentingNewLine]", RowBox[{
+         "h", "=", RowBox[{
+          "Koszul", "[", RowBox[{
+           "AmbientSpace", ",", "ComplInters", ",", RowBox[{
+            "0", "*", RowBox[{
+             "AmbientSpace", "[", RowBox[{"[", RowBox[{"3", ",", "1"}], "]"}],
+             "]"}]}]}], "]"}]}], ";", "\[IndentingNewLine]", RowBox[{
+         "d", "=", RowBox[{
+          RowBox[{
+           RowBox[{
+            "Length", "[",
+            RowBox[{"AmbientSpace", "[", RowBox[{"[", "1", "]"}], "]"}], "]"}],
+           "-", RowBox[{
+            "Length", "[", RowBox[{
+             "AmbientSpace", "[", RowBox[{"[", RowBox[{"3", ",", "1"}], "]"}],
+             "]"}], "]"}]}], "-", RowBox[{"Length", "[", "ComplInters", "]"}]}]}],
+        ";", "\[IndentingNewLine]", RowBox[{
+         "If", "[", RowBox[{
+          RowBox[{
+           RowBox[{
+            "!", RowBox[{
+             "TrivialCanonicalQ", "[",
+             RowBox[{"AmbientSpace", ",", "ComplInters"}], "]"}]}], "||",
+           RowBox[{
+            RowBox[{
+             "Cases", "[", RowBox[{
+              RowBox[{
+               RowBox[{
+                "h", "[", RowBox[{"[", RowBox[{"2", ";;", "d"}], "]"}], "]"}],
+               "/.", RowBox[{
+                "{", RowBox[{
+                 RowBox[{"Pi", "\[Rule]", "1"}], ",",
+                 RowBox[{"E", "\[Rule]", "1"}]}], "}"}]}], ",",
+              RowBox[{"_Integer", "?", "Positive"}]}], "]"}], "\[NotEqual]",
+            RowBox[{"{", "}"}]}]}], ",", RowBox[{
+           RowBox[{
+            "Print", "[", RowBox[{
+             "\"\<The assumption \\\"\>\"", ",", "Type", ",",
+             "\"\<\\\" is ignored: it needs a trivial canonical class and h^i(O_S)=0 for 0<i<dim S.\>\""}],
+            "]"}], ";", "\[IndentingNewLine]",
+           RowBox[{"Return", "[", "False", "]"}]}]}], "]"}], ";",
+        "\[IndentingNewLine]", RowBox[{"Return", "[", "True", "]"}]}]}], "]"}]}], ";"}], "\[IndentingNewLine]", 
    RowBox[{"(*", "Start", "*)"}], "\[IndentingNewLine]", 
    RowBox[{
     RowBox[{
@@ -6243,6 +6331,33 @@ charges\>\"", "]"}], ";",
               RowBox[{
               "Return", "[", "\"\<---> Calculation canceled <---\>\"", 
                "]"}]}]}], "]"}], ";", "\[IndentingNewLine]", 
+           RowBox[{
+            "If", "[", RowBox[{
+             RowBox[{
+              RowBox[{
+               RowBox[{"Length", "[", "ZnAction", "]"}], "\[NotEqual]",
+               RowBox[{
+                "Length", "[",
+                RowBox[{"AmbientSpace", "[", RowBox[{"[", "1", "]"}], "]"}],
+                "]"}]}], "||", RowBox[{
+               "!", RowBox[{
+                "FreeQ", "[", RowBox[{
+                 RowBox[{
+                  "ZnAction", "/", RowBox[{
+                   "ToExpression", "[", RowBox[{
+                    "AmbientSpace", "[", RowBox[{"[", "1", "]"}], "]"}], "]"}]}],
+                 ",", RowBox[{
+                  "Alternatives", "@@", RowBox[{
+                   "ToExpression", "[", RowBox[{
+                    "AmbientSpace", "[", RowBox[{"[", "1", "]"}], "]"}], "]"}]}]}],
+                "]"}]}]}], ",", RowBox[{
+              RowBox[{
+               "Print", "[",
+               "\"\<Invalid Input Data: The action has to multiply each coordinate by a number\>\"",
+               "]"}], ";", "\[IndentingNewLine]", RowBox[{
+               "Return", "[", "\"\<---> Calculation canceled <---\>\"", "]"}]}]}],
+            "]"}], ";", 
+           "\[IndentingNewLine]", 
            "\[IndentingNewLine]", "\[IndentingNewLine]", 
            RowBox[{"If", "[", 
             RowBox[{"ShowKoszul", ",", 
@@ -8821,11 +8936,11 @@ charges\>\"", "]"}], ";",
            RowBox[{"If", "[", 
             RowBox[{
              RowBox[{
-              RowBox[{"(", 
-               RowBox[{
-                RowBox[{"Type", "\[Equal]", "\"\<Calabi-Yau\>\""}], "||", 
-                RowBox[{"Type", "\[Equal]", "\"\<Stable\>\""}]}], ")"}], "&&", 
-              RowBox[{"DimComplInters", "\[GreaterEqual]", "2"}]}], ",", 
+              RowBox[{"DimComplInters", "\[GreaterEqual]", "2"}], "&&",
+              RowBox[{
+               "VanishingQ", "[", RowBox[{
+                "BundleType", ",", "Type", ",", "AmbientSpace", ",",
+                "ComplInters"}], "]"}]}], ",", 
              RowBox[{"CalabiYauRestrictions", "=", 
               RowBox[{"{", 
                RowBox[{
@@ -9875,11 +9990,11 @@ charges\>\"", "]"}], ";",
            RowBox[{"If", "[", 
             RowBox[{
              RowBox[{
-              RowBox[{"(", 
-               RowBox[{
-                RowBox[{"Type", "\[Equal]", "\"\<Calabi-Yau\>\""}], "||", 
-                RowBox[{"Type", "\[Equal]", "\"\<Stable\>\""}]}], ")"}], "&&", 
-              RowBox[{"DimComplInters", "\[GreaterEqual]", "3"}]}], ",", 
+              RowBox[{"DimComplInters", "\[GreaterEqual]", "3"}], "&&",
+              RowBox[{
+               "VanishingQ", "[", RowBox[{
+                "BundleType", ",", "Type", ",", "AmbientSpace", ",",
+                "ComplInters"}], "]"}]}], ",", 
              RowBox[{"CalabiYauRestrictions", "=", 
               RowBox[{"{", 
                RowBox[{
@@ -10611,11 +10726,11 @@ charges\>\"", "]"}], ";",
            RowBox[{"If", "[", 
             RowBox[{
              RowBox[{
-              RowBox[{"(", 
-               RowBox[{
-                RowBox[{"Type", "\[Equal]", "\"\<Calabi-Yau\>\""}], "||", 
-                RowBox[{"Type", "\[Equal]", "\"\<Stable\>\""}]}], ")"}], "&&", 
-              RowBox[{"DimComplInters", "\[GreaterEqual]", "2"}]}], ",", 
+              RowBox[{"DimComplInters", "\[GreaterEqual]", "2"}], "&&",
+              RowBox[{
+               "VanishingQ", "[", RowBox[{
+                "BundleType", ",", "Type", ",", "AmbientSpace", ",",
+                "ComplInters"}], "]"}]}], ",", 
              RowBox[{"CalabiYauRestrictions", "=", 
               RowBox[{"{", 
                RowBox[{
@@ -12471,7 +12586,11 @@ charges\>\"", "]"}], ";",
            "\[IndentingNewLine]", 
            RowBox[{"If", "[", 
             RowBox[{
-             RowBox[{"SearchForTwisted", "\[Equal]", "1"}], ",", 
+             RowBox[{
+              RowBox[{"SearchForTwisted", "\[Equal]", "1"}], "||", RowBox[{
+               "!", RowBox[{
+                "TrivialCanonicalQ", "[",
+                RowBox[{"AmbientSpace", ",", "ComplInters"}], "]"}]}]}], ",", 
              "\[IndentingNewLine]", 
              RowBox[{
               RowBox[{"If", "[", 
@@ -13056,7 +13175,10 @@ charges\>\"", "]"}], ";",
            "\[IndentingNewLine]", 
            RowBox[{"If", "[", 
             RowBox[{
-             RowBox[{"SearchForTwisted", "\[Equal]", "0"}], ",", 
+             RowBox[{
+              RowBox[{"SearchForTwisted", "\[Equal]", "0"}], "&&", RowBox[{
+               "TrivialCanonicalQ", "[",
+               RowBox[{"AmbientSpace", ",", "ComplInters"}], "]"}]}], ",", 
              "\[IndentingNewLine]", 
              RowBox[{"(*", 
               RowBox[{
@@ -13376,14 +13498,18 @@ FontColor->RGBColor[1, 0, 0]]\)\>\"", "]"}], ";",
                RowBox[{"OSMixVdual", ",", "OSMixVdualLabel"}], "}"}], ",", 
               "\[IndentingNewLine]", "VxVdualLabel", ",", 
               "\[IndentingNewLine]", "1", ",", "DimComplInters", ",", 
-              RowBox[{"{", 
-               RowBox[{
-                RowBox[{"{", 
-                 RowBox[{"1", ",", "1"}], "}"}], ",", 
-                RowBox[{"{", 
-                 RowBox[{
-                  RowBox[{"DimComplInters", "+", "1"}], ",", "1"}], "}"}]}], 
-               "}"}]}], "]"}]}], ";", 
+              RowBox[{
+               "If", "[", RowBox[{
+                RowBox[{
+                 "TrivialCanonicalQ", "[",
+                 RowBox[{"AmbientSpace", ",", "ComplInters"}], "]"}], ",",
+                RowBox[{
+                 "{", RowBox[{
+                  RowBox[{"{", RowBox[{"1", ",", "1"}], "}"}], ",", RowBox[{
+                   "{",
+                   RowBox[{RowBox[{"DimComplInters", "+", "1"}], ",", "1"}],
+                   "}"}]}], "}"}], ",", RowBox[{
+                 "{", RowBox[{"{", RowBox[{"1", ",", "1"}], "}"}], "}"}]}], "]"}]}], "]"}]}], ";", 
            RowBox[{"(*", 
             RowBox[{
              RowBox[{
@@ -14793,7 +14919,7 @@ Cell[BoxData[
         RowBox[{"0", ",", "2"}], "}"}]}], "}"}]}], ";"}], 
    "\[IndentingNewLine]", 
    RowBox[{
-    RowBox[{"Vr", "=", "2"}], ";"}], "\[IndentingNewLine]", 
+    RowBox[{"Vr", "=", "1"}], ";"}], "\[IndentingNewLine]", 
    "\[IndentingNewLine]", 
    RowBox[{"(*", 
     RowBox[{
@@ -20031,8 +20157,6 @@ line bundles:  266\\nNewly computed:                19\\nTotal time needed:   \
 }, Open  ]]
 }, Open  ]],
 
-Cell[CellGroupData[{
-
 Cell[BoxData[
  RowBox[{
   RowBox[{"(*", 
@@ -20105,948 +20229,7 @@ Cell[BoxData[
    3.496398911625335*^9, {3.4964004199160023`*^9, 3.496400427933625*^9}, {
    3.4964106014023876`*^9, 3.496410602577406*^9}, {3.496467520870302*^9, 
    3.4964675223278246`*^9}, {3.4964802388781476`*^9, 3.4964802407381763`*^9}, 
-   3.515224741533251*^9}],
-
-Cell[CellGroupData[{
-
-Cell[BoxData[
- InterpretationBox[
-  RowBox[{
-   InterpretationBox[Cell[BoxData[
-     TagBox[GridBox[{
-        {
-         StyleBox[
-          InterpretationBox[
-           
-           SubsuperscriptBox["\<\"\[ScriptCapitalE]\"\>", "\<\"S\"\>", "\<\"\
-\[Star]\"\>"],
-           Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"],
-           Editable->False],
-          StripOnInput->False,
-          FontSize->18], 
-         StyleBox[
-          RowBox[{
-           InterpretationBox[
-            SubsuperscriptBox["\<\"\[CirclePlus]\"\>", "\<\"k=1\"\>", 
-             SubscriptBox["\<\"n\"\>", "\<\"V\"\>"]],
-            Subsuperscript["\[CirclePlus]", "k=1", 
-             Subscript["n", "V"]],
-            Editable->False], "[", 
-           RowBox[{
-            SubscriptBox["\<\"\[ScriptCapitalO]\"\>", "\<\"S\"\>"], "[", 
-            SubscriptBox["\<\"-N\"\>", "\<\"k\"\>"], "]"}], "]"}],
-          StripOnInput->False,
-          FontSize->18], 
-         StyleBox[
-          InterpretationBox[
-           SubsuperscriptBox["\<\"\[ScriptCapitalO]\"\>", "\<\"S\"\>", 
-            RowBox[{"\<\"\"\>", "\[CirclePlus]", 
-             SubscriptBox["\<\"r\"\>", "\<\"V\"\>"]}]],
-           Subsuperscript["\[ScriptCapitalO]", "S", 
-            CirclePlus["", 
-             Subscript["r", "V"]]],
-           Editable->False],
-          StripOnInput->False,
-          FontSize->18]},
-        {
-         SubscriptBox["A", "49"], "0", "2"},
-        {
-         SubscriptBox["A", "50"], "0", "0"},
-        {
-         SubscriptBox["A", "51"], "0", "0"},
-        {
-         SubscriptBox["A", "52"], "31", "2"},
-        {"0", "0", "0"},
-        {"0", "0", "0"}
-       },
-       AutoDelete->False,
-       GridBoxAlignment->{"Columns" -> {{Center}}},
-       GridBoxBackground->{"Columns" -> {{None}}, "Rows" -> {
-           RGBColor[1., 1., 0.9], {
-            GrayLevel[1], 
-            RGBColor[0.8, 0.9, 0.9]}}},
-       GridBoxDividers->{"Columns" -> {
-           RGBColor[0.2, 0.2, 0.2], {
-            RGBColor[0.75, 0.75, 0.75]}, 
-           RGBColor[0.2, 0.2, 0.2]}, "Rows" -> {
-           RGBColor[0.2, 0.2, 0.2], 
-           RGBColor[0.2, 0.2, 0.2], {False}, 
-           RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxFrame->{
-        "ColumnsIndexed" -> {{{1, -1}, {1, -1}} -> RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxItemSize->{"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-       GridBoxItemStyle->{"Columns" -> {{14}}, "Rows" -> {{14}}},
-       GridBoxSpacings->{"Columns" -> {{Automatic}}, "Rows" -> {{0.8}}}],
-      "Grid"]], "Text", "TR"],
-    Text[
-     Grid[{{
-        Style[
-         Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 18], 
-        Style[
-         Subsuperscript["\[CirclePlus]", "k=1", 
-          Subscript["n", "V"]][
-          Subscript["\[ScriptCapitalO]", "S"][
-           Subscript["-N", "k"]]], FontSize -> 18], 
-        Style[
-         Subsuperscript["\[ScriptCapitalO]", "S", 
-          CirclePlus["", 
-           Subscript["r", "V"]]], FontSize -> 18]}, {
-        Subscript[$CellContext`A, 49], 0, 2}, {
-        Subscript[$CellContext`A, 50], 0, 0}, {
-        Subscript[$CellContext`A, 51], 0, 0}, {
-        Subscript[$CellContext`A, 52], 31, 2}, {0, 0, 0}, {0, 0, 0}}, 
-      Background -> {None, {
-         RGBColor[1., 1., 0.9], {
-          GrayLevel[1], 
-          RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-         RGBColor[0.2, 0.2, 0.2], {
-          RGBColor[0.75, 0.75, 0.75]}, 
-         RGBColor[0.2, 0.2, 0.2]}, {
-         RGBColor[0.2, 0.2, 0.2], 
-         RGBColor[0.2, 0.2, 0.2], {False}, 
-         RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-      RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, 
-      Spacings -> {Automatic, 0.8}]]], "\[InvisibleSpace]", 
-   StyleBox["\<\" \[DoubleLongRightArrow] \"\>",
-    StripOnInput->False,
-    FontSize->30], "\[InvisibleSpace]", 
-   InterpretationBox[Cell[BoxData[
-     TagBox[GridBox[{
-        {
-         StyleBox[
-          InterpretationBox[
-           
-           SubsuperscriptBox["\<\"\[ScriptCapitalE]\"\>", "\<\"S\"\>", "\<\"\
-\[Star]\"\>"],
-           Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"],
-           Editable->False],
-          StripOnInput->False,
-          FontSize->18]},
-        {"0"},
-        {"2"},
-        {"0"},
-        {"29"},
-        {"0"},
-        {"0"}
-       },
-       AutoDelete->False,
-       GridBoxAlignment->{"Columns" -> {{Center}}},
-       GridBoxBackground->{"Columns" -> {{None}}, "Rows" -> {
-           RGBColor[1., 1., 0.9], {
-            GrayLevel[1], 
-            RGBColor[0.8, 0.9, 0.9]}}},
-       GridBoxDividers->{"Columns" -> {
-           RGBColor[0.2, 0.2, 0.2], {
-            RGBColor[0.75, 0.75, 0.75]}, 
-           RGBColor[0.2, 0.2, 0.2]}, "Rows" -> {
-           RGBColor[0.2, 0.2, 0.2], 
-           RGBColor[0.2, 0.2, 0.2], {False}, 
-           RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxFrame->{
-        "ColumnsIndexed" -> {{{1, -1}, {1, -1}} -> RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxItemSize->{"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-       GridBoxItemStyle->{"Columns" -> {{14}}, "Rows" -> {{14}}},
-       GridBoxSpacings->{"Columns" -> {{Automatic}}, "Rows" -> {{0.8}}}],
-      "Grid"]], "Text", "TR"],
-    Text[
-     Grid[{{
-        Style[
-         Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 
-         18]}, {0}, {2}, {0}, {29}, {0}, {0}}, Background -> {None, {
-         RGBColor[1., 1., 0.9], {
-          GrayLevel[1], 
-          RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-         RGBColor[0.2, 0.2, 0.2], {
-          RGBColor[0.75, 0.75, 0.75]}, 
-         RGBColor[0.2, 0.2, 0.2]}, {
-         RGBColor[0.2, 0.2, 0.2], 
-         RGBColor[0.2, 0.2, 0.2], {False}, 
-         RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-      RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, 
-      Spacings -> {Automatic, 0.8}]]]}],
-  SequenceForm[
-   Text[
-    Grid[{{
-       Style[
-        Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 18], 
-       Style[
-        Subsuperscript["\[CirclePlus]", "k=1", 
-         Subscript["n", "V"]][
-         Subscript["\[ScriptCapitalO]", "S"][
-          Subscript["-N", "k"]]], FontSize -> 18], 
-       Style[
-        Subsuperscript["\[ScriptCapitalO]", "S", 
-         CirclePlus["", 
-          Subscript["r", "V"]]], FontSize -> 18]}, {
-       Subscript[$CellContext`A, 49], 0, 2}, {
-       Subscript[$CellContext`A, 50], 0, 0}, {
-       Subscript[$CellContext`A, 51], 0, 0}, {
-       Subscript[$CellContext`A, 52], 31, 2}, {0, 0, 0}, {0, 0, 0}}, 
-     Background -> {None, {
-        RGBColor[1., 1., 0.9], {
-         GrayLevel[1], 
-         RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-        RGBColor[0.2, 0.2, 0.2], {
-         RGBColor[0.75, 0.75, 0.75]}, 
-        RGBColor[0.2, 0.2, 0.2]}, {
-        RGBColor[0.2, 0.2, 0.2], 
-        RGBColor[0.2, 0.2, 0.2], {False}, 
-        RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-     RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, Spacings -> {Automatic, 0.8}]], 
-   Style[" \[DoubleLongRightArrow] ", FontSize -> 30], 
-   Text[
-    Grid[{{
-       Style[
-        Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 
-        18]}, {0}, {2}, {0}, {29}, {0}, {0}}, Background -> {None, {
-        RGBColor[1., 1., 0.9], {
-         GrayLevel[1], 
-         RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-        RGBColor[0.2, 0.2, 0.2], {
-         RGBColor[0.75, 0.75, 0.75]}, 
-        RGBColor[0.2, 0.2, 0.2]}, {
-        RGBColor[0.2, 0.2, 0.2], 
-        RGBColor[0.2, 0.2, 0.2], {False}, 
-        RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-     RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, Spacings -> {Automatic, 0.8}]]],
-  Editable->False]], "Print",
- CellChangeTimes->{3.4971723392924833`*^9, 3.499256776841705*^9, 
-  3.4994898706856966`*^9, 3.499491942495019*^9}],
-
-Cell[BoxData[
- InterpretationBox[
-  RowBox[{
-   InterpretationBox[Cell[BoxData[
-     TagBox[GridBox[{
-        {
-         StyleBox[
-          RowBox[{
-           InterpretationBox[
-            SubsuperscriptBox["\<\"\[CirclePlus]\"\>", "\<\"i=1\"\>", 
-             SubscriptBox["\<\"l\"\>", "\<\"V\"\>"]],
-            Subsuperscript["\[CirclePlus]", "i=1", 
-             Subscript["l", "V"]],
-            Editable->False], "[", 
-           RowBox[{
-            SubscriptBox["\<\"\[ScriptCapitalO]\"\>", "\<\"S\"\>"], "[", 
-            SubscriptBox["\<\"-M\"\>", "\<\"i\"\>"], "]"}], "]"}],
-          StripOnInput->False,
-          FontSize->18], 
-         StyleBox[
-          InterpretationBox[
-           
-           SubsuperscriptBox["\<\"\[ScriptCapitalE]\"\>", "\<\"S\"\>", "\<\"\
-\[Star]\"\>"],
-           Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"],
-           Editable->False],
-          StripOnInput->False,
-          FontSize->18], 
-         StyleBox[
-          SubscriptBox["\<\"\[CapitalOmega]\"\>", "\<\"S\"\>"],
-          StripOnInput->False,
-          FontSize->18]},
-        {"0", "0", 
-         SubscriptBox["A", "67"]},
-        {"0", "2", 
-         SubscriptBox["A", "68"]},
-        {"0", "0", 
-         SubscriptBox["A", "69"]},
-        {"131", "29", 
-         SubscriptBox["A", "70"]},
-        {"0", "0", "0"},
-        {"0", "0", "0"}
-       },
-       AutoDelete->False,
-       GridBoxAlignment->{"Columns" -> {{Center}}},
-       GridBoxBackground->{"Columns" -> {{None}}, "Rows" -> {
-           RGBColor[1., 1., 0.9], {
-            GrayLevel[1], 
-            RGBColor[0.8, 0.9, 0.9]}}},
-       GridBoxDividers->{"Columns" -> {
-           RGBColor[0.2, 0.2, 0.2], {
-            RGBColor[0.75, 0.75, 0.75]}, 
-           RGBColor[0.2, 0.2, 0.2]}, "Rows" -> {
-           RGBColor[0.2, 0.2, 0.2], 
-           RGBColor[0.2, 0.2, 0.2], {False}, 
-           RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxFrame->{
-        "ColumnsIndexed" -> {{{1, -1}, {1, -1}} -> RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxItemSize->{"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-       GridBoxItemStyle->{"Columns" -> {{14}}, "Rows" -> {{14}}},
-       GridBoxSpacings->{"Columns" -> {{Automatic}}, "Rows" -> {{0.8}}}],
-      "Grid"]], "Text", "TR"],
-    Text[
-     Grid[{{
-        Style[
-         Subsuperscript["\[CirclePlus]", "i=1", 
-          Subscript["l", "V"]][
-          Subscript["\[ScriptCapitalO]", "S"][
-           Subscript["-M", "i"]]], FontSize -> 18], 
-        Style[
-         Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 18], 
-        Style[
-         Subscript["\[CapitalOmega]", "S"], FontSize -> 18]}, {0, 0, 
-        Subscript[$CellContext`A, 67]}, {0, 2, 
-        Subscript[$CellContext`A, 68]}, {0, 0, 
-        Subscript[$CellContext`A, 69]}, {131, 29, 
-        Subscript[$CellContext`A, 70]}, {0, 0, 0}, {0, 0, 0}}, 
-      Background -> {None, {
-         RGBColor[1., 1., 0.9], {
-          GrayLevel[1], 
-          RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-         RGBColor[0.2, 0.2, 0.2], {
-          RGBColor[0.75, 0.75, 0.75]}, 
-         RGBColor[0.2, 0.2, 0.2]}, {
-         RGBColor[0.2, 0.2, 0.2], 
-         RGBColor[0.2, 0.2, 0.2], {False}, 
-         RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-      RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, 
-      Spacings -> {Automatic, 0.8}]]], "\[InvisibleSpace]", 
-   StyleBox["\<\" \[DoubleLongRightArrow] \"\>",
-    StripOnInput->False,
-    FontSize->30], "\[InvisibleSpace]", 
-   InterpretationBox[Cell[BoxData[
-     TagBox[GridBox[{
-        {
-         StyleBox[
-          SubscriptBox["\<\"\[CapitalOmega]\"\>", "\<\"S\"\>"],
-          StripOnInput->False,
-          FontSize->18]},
-        {"0"},
-        {"2"},
-        {
-         RowBox[{"102", "+", 
-          SubscriptBox["A", "70"]}]},
-        {
-         SubscriptBox["A", "70"]},
-        {"0"},
-        {"0"}
-       },
-       AutoDelete->False,
-       GridBoxAlignment->{"Columns" -> {{Center}}},
-       GridBoxBackground->{"Columns" -> {{None}}, "Rows" -> {
-           RGBColor[1., 1., 0.9], {
-            GrayLevel[1], 
-            RGBColor[0.8, 0.9, 0.9]}}},
-       GridBoxDividers->{"Columns" -> {
-           RGBColor[0.2, 0.2, 0.2], {
-            RGBColor[0.75, 0.75, 0.75]}, 
-           RGBColor[0.2, 0.2, 0.2]}, "Rows" -> {
-           RGBColor[0.2, 0.2, 0.2], 
-           RGBColor[0.2, 0.2, 0.2], {False}, 
-           RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxFrame->{
-        "ColumnsIndexed" -> {{{1, -1}, {1, -1}} -> RGBColor[0.2, 0.2, 0.2]}},
-       GridBoxItemSize->{"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-       GridBoxItemStyle->{"Columns" -> {{14}}, "Rows" -> {{14}}},
-       GridBoxSpacings->{"Columns" -> {{Automatic}}, "Rows" -> {{0.8}}}],
-      "Grid"]], "Text", "TR"],
-    Text[
-     Grid[{{
-        Style[
-         Subscript["\[CapitalOmega]", "S"], FontSize -> 18]}, {0}, {2}, {
-       102 + Subscript[$CellContext`A, 70]}, {
-        Subscript[$CellContext`A, 70]}, {0}, {0}}, Background -> {None, {
-         RGBColor[1., 1., 0.9], {
-          GrayLevel[1], 
-          RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-         RGBColor[0.2, 0.2, 0.2], {
-          RGBColor[0.75, 0.75, 0.75]}, 
-         RGBColor[0.2, 0.2, 0.2]}, {
-         RGBColor[0.2, 0.2, 0.2], 
-         RGBColor[0.2, 0.2, 0.2], {False}, 
-         RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-      RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, 
-      Spacings -> {Automatic, 0.8}]]]}],
-  SequenceForm[
-   Text[
-    Grid[{{
-       Style[
-        Subsuperscript["\[CirclePlus]", "i=1", 
-         Subscript["l", "V"]][
-         Subscript["\[ScriptCapitalO]", "S"][
-          Subscript["-M", "i"]]], FontSize -> 18], 
-       Style[
-        Subsuperscript["\[ScriptCapitalE]", "S", "\[Star]"], FontSize -> 18], 
-       Style[
-        Subscript["\[CapitalOmega]", "S"], FontSize -> 18]}, {0, 0, 
-       Subscript[$CellContext`A, 67]}, {0, 2, 
-       Subscript[$CellContext`A, 68]}, {0, 0, 
-       Subscript[$CellContext`A, 69]}, {131, 29, 
-       Subscript[$CellContext`A, 70]}, {0, 0, 0}, {0, 0, 0}}, 
-     Background -> {None, {
-        RGBColor[1., 1., 0.9], {
-         GrayLevel[1], 
-         RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-        RGBColor[0.2, 0.2, 0.2], {
-         RGBColor[0.75, 0.75, 0.75]}, 
-        RGBColor[0.2, 0.2, 0.2]}, {
-        RGBColor[0.2, 0.2, 0.2], 
-        RGBColor[0.2, 0.2, 0.2], {False}, 
-        RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-     RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, Spacings -> {Automatic, 0.8}]], 
-   Style[" \[DoubleLongRightArrow] ", FontSize -> 30], 
-   Text[
-    Grid[{{
-       Style[
-        Subscript["\[CapitalOmega]", "S"], FontSize -> 18]}, {0}, {2}, {
-      102 + Subscript[$CellContext`A, 70]}, {
-       Subscript[$CellContext`A, 70]}, {0}, {0}}, Background -> {None, {
-        RGBColor[1., 1., 0.9], {
-         GrayLevel[1], 
-         RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-        RGBColor[0.2, 0.2, 0.2], {
-         RGBColor[0.75, 0.75, 0.75]}, 
-        RGBColor[0.2, 0.2, 0.2]}, {
-        RGBColor[0.2, 0.2, 0.2], 
-        RGBColor[0.2, 0.2, 0.2], {False}, 
-        RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-     RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, Spacings -> {Automatic, 0.8}]]],
-  Editable->False]], "Print",
- CellChangeTimes->{3.4971723392924833`*^9, 3.499256776841705*^9, 
-  3.4994898706856966`*^9, 3.49949194251752*^9}],
-
-Cell[BoxData[
- TagBox[
-  TagBox[GridBox[{
-     {
-      GraphicsBox[
-       TagBox[RasterBox[CompressedData["
-1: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
-x/8Bt81LZw==
-         "], {{0, 113}, {200, 0}}, {0, 255},
-         ColorFunction->RGBColor],
-        BoxForm`ImageTag[
-        "Byte", ImageSize -> {182.62337147700916`, Automatic}, ColorSpace -> 
-         "RGB", Interleaving -> True],
-        Selectable->False],
-       BaseStyle->"ImageGraphics",
-       ImageSize->{182.62337147700916`, Automatic},
-       ImageSizeRaw->{200, 113},
-       PlotRange->{{0, 200}, {0, 
-        113}}], "\<\"Calculation of Lambda1DualMonadBundle cohomology \
-done:\\n-----------------------------------------------\\nTotal number of \
-line bundles:  28\\nNewly computed:                0\\nTotal time needed:     \
-        0.095 seconds\"\>", 
-      InterpretationBox[Cell[BoxData[
-        TagBox[GridBox[{
-           {
-            RowBox[{
-             TemplateBox[{"\"h\"","\"\[Bullet]\""},
-              "Superscript"], "[", 
-             TemplateBox[{"\"V\"","\"*\""},
-              "Superscript"], "]"}]},
-           {"0"},
-           {"2"},
-           {
-            RowBox[{"102", "+", 
-             SubscriptBox["A", "70"]}]},
-           {
-            SubscriptBox["A", "70"]}
-          },
-          AutoDelete->False,
-          GridBoxAlignment->{"Columns" -> {{Center}}},
-          GridBoxBackground->{"Columns" -> {{None}}, "Rows" -> {
-              RGBColor[1., 1., 0.9], {
-               GrayLevel[1], 
-               RGBColor[0.8, 0.9, 0.9]}}},
-          GridBoxDividers->{"Columns" -> {
-              RGBColor[0.2, 0.2, 0.2], {
-               RGBColor[0.75, 0.75, 0.75]}, 
-              RGBColor[0.2, 0.2, 0.2]}, "Rows" -> {
-              RGBColor[0.2, 0.2, 0.2], 
-              RGBColor[0.2, 0.2, 0.2], {False}, 
-              RGBColor[0.2, 0.2, 0.2]}},
-          
-          GridBoxFrame->{
-           "ColumnsIndexed" -> {{{1, -1}, {1, -1}} -> 
-              RGBColor[0.2, 0.2, 0.2]}},
-          
-          GridBoxItemSize->{
-           "Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-          GridBoxItemStyle->{"Columns" -> {{14}}, "Rows" -> {{14}}},
-          GridBoxSpacings->{"Columns" -> {{Automatic}}, "Rows" -> {{0.8}}}],
-         "Grid"]], "Text", "TR"],
-       Text[
-        Grid[{{
-           Superscript["h", "\[Bullet]"][
-            Superscript["V", "*"]]}, {0}, {2}, {
-          102 + Subscript[$CellContext`A, 70]}, {
-           Subscript[$CellContext`A, 70]}}, Background -> {None, {
-            RGBColor[1., 1., 0.9], {
-             GrayLevel[1], 
-             RGBColor[0.8, 0.9, 0.9]}}}, Dividers -> {{
-            RGBColor[0.2, 0.2, 0.2], {
-             RGBColor[0.75, 0.75, 0.75]}, 
-            RGBColor[0.2, 0.2, 0.2]}, {
-            RGBColor[0.2, 0.2, 0.2], 
-            RGBColor[0.2, 0.2, 0.2], {False}, 
-            RGBColor[0.2, 0.2, 0.2]}}, Alignment -> {Center}, Frame -> 
-         RGBColor[0.2, 0.2, 0.2], ItemStyle -> 14, 
-         Spacings -> {Automatic, 0.8}]]]}
-    },
-    GridBoxAlignment->{
-     "Columns" -> {{Left}}, "ColumnsIndexed" -> {}, "Rows" -> {{Center}}, 
-      "RowsIndexed" -> {}},
-    GridBoxSpacings->{"Columns" -> {
-        Offset[0.27999999999999997`], {
-         Offset[0.7]}, 
-        Offset[0.27999999999999997`]}, "ColumnsIndexed" -> {}, "Rows" -> {
-        Offset[0.2], {
-         Offset[0.4]}, 
-        Offset[0.2]}, "RowsIndexed" -> {}}],
-   Row],
-  Function[BoxForm`e$, 
-   TableForm[
-   BoxForm`e$, TableDirections -> Row, TableAlignments -> Center]]]], "Print",
- CellChangeTimes->{3.4971723392924833`*^9, 3.499256776841705*^9, 
-  3.4994898706856966`*^9, 3.49949194253752*^9}]
-}, Open  ]]
-}, Open  ]]
+   3.515224741533251*^9}]
 },
 WindowSize->{1671, 945},
 WindowMargins->{{Automatic, 0}, {Automatic, 0}},
@@ -21065,54 +20248,47 @@ CellTagsIndex->{}
 *)
 (*NotebookFileOutline
 Notebook[{
-Cell[545, 20, 670647, 14324, 44593, "Input"],
-Cell[671195, 14346, 10600, 291, 253, "Input"],
+Cell[545, 20, 676319, 14450, 44593, "Input"],
+Cell[676867, 14472, 10600, 291, 253, "Input"],
 Cell[CellGroupData[{
-Cell[681820, 14641, 9249, 248, 413, "Input"],
+Cell[687492, 14767, 9249, 248, 413, "Input"],
 Cell[CellGroupData[{
-Cell[691094, 14893, 382, 8, 24, "Print"],
-Cell[691479, 14903, 380, 8, 24, "Print"],
-Cell[691862, 14913, 382, 8, 24, "Print"],
-Cell[692247, 14923, 681, 12, 24, "Print"],
-Cell[692931, 14937, 30676, 534, 134, "Print"]
+Cell[696766, 15019, 382, 8, 24, "Print"],
+Cell[697151, 15029, 380, 8, 24, "Print"],
+Cell[697534, 15039, 382, 8, 24, "Print"],
+Cell[697919, 15049, 681, 12, 24, "Print"],
+Cell[698603, 15063, 30676, 534, 134, "Print"]
 }, Open  ]]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[723656, 15477, 2488, 72, 173, "Input"],
-Cell[726147, 15551, 33948, 612, 185, "Print"]
+Cell[729328, 15603, 2488, 72, 173, "Input"],
+Cell[731819, 15677, 33948, 612, 185, "Print"]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[760132, 16168, 2831, 69, 213, "Input"],
-Cell[762966, 16239, 139, 3, 32, "Output"],
+Cell[765804, 16294, 2831, 69, 213, "Input"],
+Cell[768638, 16365, 139, 3, 32, "Output"],
 Cell[CellGroupData[{
-Cell[763130, 16246, 12465, 313, 235, "Print"],
-Cell[775598, 16561, 11246, 288, 231, "Print"],
-Cell[786847, 16851, 30774, 537, 138, "Print"]
-}, Open  ]]
-}, Open  ]],
-Cell[CellGroupData[{
-Cell[817670, 17394, 2367, 63, 153, "Input"],
-Cell[CellGroupData[{
-Cell[820062, 17461, 7574, 196, 191, "Print"],
-Cell[827639, 17659, 6884, 179, 192, "Print"],
-Cell[834526, 17840, 7586, 196, 191, "Print"],
-Cell[842115, 18038, 8246, 212, 217, "Print"],
-Cell[850364, 18252, 7828, 203, 192, "Print"],
-Cell[858195, 18457, 9816, 240, 195, "Print"],
-Cell[868014, 18699, 10552, 265, 195, "Print"],
-Cell[878569, 18966, 8399, 214, 193, "Print"],
-Cell[886971, 19182, 7752, 201, 192, "Print"],
-Cell[894726, 19385, 35396, 644, 181, "Print"]
+Cell[768802, 16372, 12465, 313, 235, "Print"],
+Cell[781270, 16687, 11246, 288, 231, "Print"],
+Cell[792519, 16977, 30774, 537, 138, "Print"]
 }, Open  ]]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[930171, 20035, 2797, 72, 193, "Input"],
+Cell[823342, 17520, 2367, 63, 153, "Input"],
 Cell[CellGroupData[{
-Cell[932993, 20111, 7812, 202, 193, "Print"],
-Cell[940808, 20315, 7424, 191, 195, "Print"],
-Cell[948235, 20508, 30746, 538, 134, "Print"]
+Cell[825734, 17587, 7574, 196, 191, "Print"],
+Cell[833311, 17785, 6884, 179, 192, "Print"],
+Cell[840198, 17966, 7586, 196, 191, "Print"],
+Cell[847787, 18164, 8246, 212, 217, "Print"],
+Cell[856036, 18378, 7828, 203, 192, "Print"],
+Cell[863867, 18583, 9816, 240, 195, "Print"],
+Cell[873686, 18825, 10552, 265, 195, "Print"],
+Cell[884241, 19092, 8399, 214, 193, "Print"],
+Cell[892643, 19308, 7752, 201, 192, "Print"],
+Cell[900398, 19511, 35396, 644, 181, "Print"]
 }, Open  ]]
-}, Open  ]]
+}, Open  ]],
+Cell[935821, 20159, 2797, 72, 193, "Input"]
 }
 ]
 *)
