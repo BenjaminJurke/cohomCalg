@@ -633,15 +633,19 @@ void CGeometry::PrintWarnings() const
 
     if (empty) WARN_OUT("S is empty, as general equations with " << given << " have no common solution.");
     if (excess != NONE)
+    {
+        // There are no results that the other warnings could be about.
         WARN_OUT("S is not a complete intersection for any equations with " << given << ", because its dimension at " << where(excess)
-                 << " is too large.");
+                 << " is too large." << (equivariant ? " Results of 'cohom' assume a complete intersection." : ""));
+        return;
+    }
     if (singularX != NONE && CBits::CountBits(singularX) == 1)
         WARN_OUT("The charges of the coordinates other than " << id.Int64ToCoordProduct(singularX) << " only generate a sublattice. The "
                  "results are those of an orbifold with a group that fixes all points at " << where(singularX) << ".");
     else if (singularX != NONE)
         WARN_OUT("The ambient space is singular at " << where(singularX) << (id.GetEquations().empty() ? "" : ", and S contains such points")
                  << ". The results are those of the singular space without a resolution.");
-    if (singular != NONE && excess == NONE && needsSmooth)
+    if (singular != NONE && needsSmooth)
         WARN_OUT("S is singular at " << where(singular) << " for all equations with " << given << "."
                  << (equivariant ? " Results of 'cohom' for the tangent bundle and Hodge numbers assume a smooth S." : ""));
     if (!notChecked.empty())

@@ -861,9 +861,21 @@ ambientcohom O(0,0,0);
         result = self.compute(surface + "subvariety [(-1,1),(-1,2)]; cohom O(0,0);", "--integrated", "--nomonomfile")
         self.assertIn('{"O(0,0)",{False,"The equations do not define a complete intersection."}}', result.stdout)
 
-        result = self.invoke(plane + "subvariety [(3)]; action 5 (0,0,0), (1); equivariantcohom O(0);", "--integrated")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("There is no polynomial with the charges and characters of an equation", result.stderr)
+        # There is no such polynomial. Only the requests that need it fail.
+        error = "There is no polynomial with the charges and characters of an equation of the subvariety."
+        results = self.bundles(plane + "subvariety [(3)]; action 5 (0,0,0), (1); equivariantcohom O(1); cohom O(1);")
+        self.assertEqual([x[1] for x in results], [["False", error]] * 5 + [["3", "0"]])
+        output = self.compute(product + "subvariety [(1,-1)]; ambientcohom O(1,1); cohom Tangent;", "--integrated", "--nomonomfile").stdout
+        error = "There is no polynomial with the charges of an equation of the subvariety."
+        self.assertEqual(output, '{True,{{6,0,0,0},{{0,1*1}}},{"Tangent",{False,"%s"}}}' % error)
+
+        # Both conics with this character contain the line x02=0, but general ones meet in four points.
+        source = plane + "subvariety [(2),(2)]; action 2 (0,0,1), (1,1); monad [(1),(1)],[],0; equivariantcohom O(1);"
+        error = "The equations do not define a complete intersection."
+        self.assertEqual([x[1] for x in self.bundles(source, "O(1)", "Monad")], [["False", error]] * 2 + [["4"], ["8"]])
+        # General equations have no common zero here, which needs a warning of its own.
+        source = product + "subvariety [(1,0),(1,0)]; action 2 (0,1,0,0,0), (1,1); cohom O(0,0); equivariantcohom O(0,0);"
+        self.assertRegex(self.warnings(source), "(?s)is not a complete intersection .* S is empty")
 
         # The general cubic is smooth, but the one with this character is not.
         source = plane + "subvariety [(3)]; action 2 (0,0,1), (1); cohom Tangent; equivariantcohom Tangent;"
@@ -1123,6 +1135,11 @@ ambientcohom O(0,0,0);
         results = self.bundles(source, "Monad", "Tangent")
         self.assertEqual(results[0][1], ["False", "Arithmetic overflow: the charges are too large."])
         self.assertEqual(results[1][1], ["0", "101", "1", "0"])
+        # The first bundle has more than 2^64 sections.
+        results = self.bundles(self.projective_spaces(34), "O(34)", "O(1)", "Tangent(-1)")
+        self.assertEqual([x[1] for x in results], [
+            ["False", "Arithmetic overflow: the numbers for a line bundle on the ambient space are too large."],
+            ["35"] + ["0"] * 34, ["35"] + ["0"] * 34])
 
     def test_messages_for_bundle_statements(self):
         source = self.projective_spaces(1, 1)

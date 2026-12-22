@@ -103,7 +103,8 @@ Cohomology CKoszul::OnX(const Twists &twists)
             const auto &dimensions = ambient.known.at(entry.first);
             for (size_t i = 0; i <= dimX; ++i)
             {
-                if (dimensions[i] > uint64_t(INT64_MAX)) throw overflow_error("dimension too large");
+                if (dimensions[i] > uint64_t(INT64_MAX))
+                    throw overflow_error("the numbers for a line bundle on the ambient space are too large");
                 out[i].Add(LinearForm(int64_t(dimensions[i])), int64_t(entry.second));
             }
         }
@@ -577,7 +578,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     const vector<CInternalData::BundleRequest> requests = ListRequests(id);
     if (requests.empty()) return true;
     Ambient ambients[2];
-    unique_ptr<CGeometry> geometries[2];       // without and with the characters
+    unique_ptr<CGeometry> geometries[2];       // without and with the characters, or null without such equations
     bool used[2] = {false, false}, hasMonad = false;
     const auto collect = [](const function<void()> &calculation)
     {
@@ -621,7 +622,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         if (divisors.empty()) continue;
         CONSOLE_MSG_OUT(divisors.size() << " line bundles on the ambient space are needed.");
         vector<CCohomology> cohomologies;
-        if (!CRationals::ComputeCohomologies(id, ml, divisors, cohomologies, equivariant)) return false;
+        if (!CRationals::ComputeCohomologies(id, ml, divisors, cohomologies, equivariant, true)) return false;
         size_t i = 0;
         for (const auto &charges : ambient.needed) ambient.known[charges] = cohomologies[i++].GetDimensions();
     }
@@ -632,25 +633,23 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         const Ambient &ambient = ambients[withAction];
         if (!used[withAction]) continue;
         const vector<Charges> equations = CKoszul(id, ambients[withAction], true, withAction).equations;
-        for (const auto &equation : equations)
-        {
-            if (ambient.known.at(equation)[0]) continue;
-            ERR_OUT("There is no polynomial with the charges " << (withAction ? "and characters " : "")
-                    << "of an equation of the subvariety.");
-            return false;
-        }
-        geometries[withAction].reset(new CGeometry(id, equations, ambient.known));
+        if (all_of(equations.begin(), equations.end(), [&](const Charges &equation) { return ambient.known.at(equation)[0] > 0; }))
+            geometries[withAction].reset(new CGeometry(id, equations, ambient.known));
     }
-    // The equations with an action are a part of all equations.
-    const CGeometry &geometry = *geometries[used[1]];
-    geometry.PrintWarnings();
-    const bool isComplete = geometry.excess == CGeometry::NONE;
+    // The equations with an action are a part of all equations and share their problems.
+    // Without a complete intersection, there are only results for all equations.
+    for (bool withAction : {true, false})
+    {
+        if (!geometries[withAction]) continue;
+        geometries[withAction]->PrintWarnings();
+        if (geometries[withAction]->excess == CGeometry::NONE) break;
+    }
 
     string monadError;
-    bool mapsChecked = true;
+    bool mapsChecked = false;
     try
     {
-        if (hasMonad && isComplete)
+        if (hasMonad && geometries[0] && geometries[0]->excess == CGeometry::NONE)
         {
             CKoszul koszul(id, ambients[0], false, false);
             mapsChecked = koszul.CheckMaps(*geometries[0]);
@@ -665,16 +664,18 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
 
     const auto run = [&](const CInternalData::BundleRequest &request)
     {
+        const string given = request.equivariant ? "charges and characters" : "charges";
+        if (!geometries[request.equivariant])
+            throw domain_error("There is no polynomial with the " + given + " of an equation of the subvariety.");
+        const CGeometry &general = *geometries[request.equivariant];
         // The Koszul complex is not exact without a complete intersection.
-        if (!isComplete) throw domain_error("The equations do not define a complete intersection.");
+        if (general.excess != CGeometry::NONE) throw domain_error("The equations do not define a complete intersection.");
         if (!request.tangent && !monadError.empty()) throw domain_error(monadError);
         // Singular points of X are allowed. S is an orbifold if its equations are smooth
         // in the homogeneous coordinates, and the same theorems hold for it.
-        const CGeometry &general = *geometries[request.equivariant];
         const bool needsSmooth = request.tangent && request.type != CInternalData::LINE_BUNDLE;
         if (needsSmooth && general.singular != CGeometry::NONE)
-            throw domain_error(string("S is singular for all equations with these charges") +
-                               (request.equivariant ? " and characters." : "."));
+            throw domain_error("S is singular for all equations with these " + given + ".");
         string assumption;
         if (request.generic)
         {
@@ -710,6 +711,11 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         catch (const overflow_error &e)
         {
             result.error = string("Arithmetic overflow: ") + e.what() + ".";
+        }
+        catch (const exception &e)
+        {
+            // Probably there is not enough memory. Other requests can need less.
+            result.error = string("The calculation was stopped (") + e.what() + ").";
         }
         if (!result.error.empty()) result.name = id.RequestName(request);
         out.push_back(result);

@@ -277,6 +277,10 @@ static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &diviso
 // PolyLib keeps its state in global variables.
 static mutex polylibAccess;
 
+// The only errors that say nothing about other requests
+static const char *const dimensionTooLarge = "ERROR: Cohomology dimension exceeds the 64-bit range.";
+static const char *const chargesTooLarge = "ERROR: Arithmetic overflow while counting the rationals. The GLSM charges are too large.";
+
 // General fallback where projection would require too many inequalities or
 // large values. Dependent charges also end up here and lead to an error.
 static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
@@ -357,7 +361,7 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
     Matrix_Free(P);
     if (!completed)
     {
-        error = "ERROR: Arithmetic overflow while counting the rationals. The GLSM charges are too large.";
+        error = chargesTooLarge;
         return false;
     }
     if (!e)
@@ -489,7 +493,7 @@ namespace
                             " - is your input geometry valid?";
                     return true;
                 case LatticeCounter::TOO_LARGE:
-                    error = "ERROR: Cohomology dimension exceeds the 64-bit range.";
+                    error = dimensionTooLarge;
                     return true;
                 case LatticeCounter::STOPPED:
                 case LatticeCounter::UNSUPPORTED:
@@ -539,7 +543,7 @@ bool CRationals::ComputeCohomology(const CInternalData &id, const CMonomialsList
             uint64_t &total = dimensions[group.nGroup];
             if (group.nFactor > (UINT64_MAX - total) / found.count)
             {
-                messages.error = "ERROR: Cohomology dimension exceeds the 64-bit range.";
+                messages.error = dimensionTooLarge;
                 return false;
             }
             total += group.nFactor * found.count;
@@ -582,7 +586,7 @@ bool CRationals::ComputeRequest(const CInternalData &id, const CMonomialsList &m
 
 
 bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, const vector<i32vec64> &divisors,
-                                     vector<CCohomology> &out_cohomologies, bool equivariant)
+                                     vector<CCohomology> &out_cohomologies, bool equivariant, bool markTooLarge)
 {
     /* This function makes a batch run through all the requested line bundle divisors specified
        by the input data. The computed data is then stored in an output vector of CCohomology classes.
@@ -619,6 +623,11 @@ bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsLi
             {
                 // Without memory, not even a message can be stored here.
                 messages[i].error.clear();
+            }
+            if (markTooLarge && (messages[i].error == dimensionTooLarge || messages[i].error == chargesTooLarge))
+            {
+                out_cohomologies[i].CohomologyDims.assign(id.GetDimension() + 1, UINT64_MAX);
+                success = true;
             }
 
             // The messages appear in the order of the requests. Those behind an

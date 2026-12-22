@@ -270,7 +270,7 @@ Let the generator of $ZZ_5$ multiply $x_i$ by $omega^(i-1)$.
 The characters 2, 3 and 4 give the same numbers as 1. The action has no fixed points on a general invariant quintic, so that the invariant part belongs to the smooth quotient $S\/ZZ_5$ with $h^(2,1)=21$ and $h^(1,1)=1$.
 
 == Equations with a character
-The equations are invariant unless a second list contains their characters. For example, `action 3 (0,1,2), (1);` belongs to an equation that the generator multiplies by $omega$. On $S$ the results hold for equations with these characters. The lift of the action to $cal(O)(E)$ is the one on the polynomials of degree $E$. The coordinates themselves have the characters $w_i$.
+The equations are invariant unless a second list contains their characters. For example, `action 3 (0,1,2), (1);` belongs to an equation that the generator multiplies by $omega$. On $S$ the results of `equivariantcohom` hold for equations with these characters, and those of `cohom` for equations with the given charges. The lift of the action to $cal(O)(E)$ is the one on the polynomials of degree $E$. The coordinates themselves have the characters $w_i$.
 
 == The ambient fivefold
 Without `subvariety` the bundle lives on $X$. With `wcp.in` from #see(<monads>) and the involution $x_7 mapsto -x_7$, even powers of $x_7$ are invariant, also in a denominator.
@@ -399,7 +399,7 @@ A range contains the parameter, the smallest and the largest value. The largest 
 ```
 {"Monad",{False,"There is no bundle for the charges ..."}}
 ```
-Errors in the input still produce the single reply on #see(<output>).
+Errors in the input or in an `ambientcohom` request still produce the single reply on #see(<output>).
 
 == The former Mathematica notebook <notebook>
 Thorsten Rahn wrote the cohomCalg Koszul extension for Mathematica in 2010 and 2011. It introduced the calculation with exact sequences that the program now contains. The notebook is kept as `old/cohomCalg Koszul extension v0.3.nb` in the source tree. It needs Mathematica and is no longer developed. The manual of v0.42 on #link(repo + "/releases")[GitHub Releases] documents it. These statements replace its bundle types.
