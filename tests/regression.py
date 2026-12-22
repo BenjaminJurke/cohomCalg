@@ -1071,6 +1071,19 @@ ambientcohom O(0,0,0);
                 else:
                     self.assertNotEqual(result[1][0], "False")
 
+    def test_sequences_without_a_bundle(self):
+        # On the line, the kernel of O^2 + O(2) -> O(1) is O(-1) + O(2), and each of its sections vanishes
+        # at some point. In the second case, S consists of two lines, and O + O(3) -> O(2) has zeros on both.
+        # Only the sequences for the dual have no solution, but this concerns all requests.
+        for source in (self.projective_spaces(1) + "monad [(0),(0),(2)],[(1)],1;\n",
+                       self.projective_spaces(1, 1) + "subvariety [(0,2)]; monad [(0,1),(3,1)],[(2,1)],0;\n"):
+            for request in ("Monad", "DualMonad", "EndMonad"):
+                self.assertRegex(self.bundles(source, request)[0][1][1], "^The exact sequences have no solution")
+        # The second pair of coordinates is missing in the ideal. The option --checkserre would notice this.
+        source = self.projective_spaces(1, 1).replace(",v1x0*v1x1", "") + "cohom Tangent;"
+        result = subprocess.run([str(EXE), "--integrated", "--in=" + source], capture_output=True, encoding="utf-8", timeout=300)
+        self.assertIn("no solution. Either the charges and the Stanley-Reisner ideal do not describe a complete fan", result.stdout)
+
     def test_general_maps_that_are_not_polynomials(self):
         # O(-1,3) has two sections on S, but there is no polynomial of this degree.
         # With them h^0 of the bundle is 0, without them it is 2.

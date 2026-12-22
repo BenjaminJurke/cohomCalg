@@ -92,6 +92,7 @@ class CKoszul
     const Cohomology &Get(Kind kind, const Charges &twist, size_t power = 0);
     Cohomology Compute(Kind kind, const Charges &twist, size_t power);
     void       CheckMonad();
+    void       CheckSequences();
     std::vector<Map> Maps() const;
     bool       HasOtherSections(const Map &map);
     bool       CheckMaps(CGeometry &geometry);

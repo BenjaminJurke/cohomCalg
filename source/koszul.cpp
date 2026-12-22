@@ -13,6 +13,10 @@
 
 using namespace std;
 
+static const char *const noSolution =
+    "The exact sequences have no solution. Either the charges and the Stanley-Reisner ideal do not describe a complete fan, or the "
+    "equations do not define a complete intersection, or it is singular, or the bundle does not exist.";
+
 // The rank of the symmetric power S^k O^r
 uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
 {
@@ -323,6 +327,18 @@ void CKoszul::CheckMonad()
     }
 }
 
+// The sequences for V and V* together can exclude a bundle even if a request
+// only needs one of them.
+void CKoszul::CheckSequences()
+{
+    const Charges zero(canonical.size(), 0);
+    Get(BUNDLE, zero);
+    Get(BUNDLE_DUAL, zero);
+    if (ambient.collecting) return;
+    system.Simplify();
+    if (!system.IsConsistent()) throw domain_error(noSolution);
+}
+
 vector<CKoszul::Map> CKoszul::Maps() const
 {
     const Charges zero(canonical.size(), 0);
@@ -492,7 +508,7 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
     if (ambient.collecting) return result;
 
     system.Simplify();
-    if (!system.IsConsistent()) throw domain_error("");
+    if (!system.IsConsistent()) throw domain_error(noSolution);
     string note = request.generic ? UseGeneralEquations(request, result.rows, ml) : "";
     if (!assumption.empty())
     {
@@ -535,7 +551,7 @@ CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
             if (rest.IsConstant())
             {
                 entry = value + rest;
-                if (entry.IsConstant() && (entry.constant.Den() != 1 || entry.constant.Sign() < 0)) throw domain_error("");
+                if (entry.IsConstant() && (entry.constant.Den() != 1 || entry.constant.Sign() < 0)) throw domain_error(noSolution);
                 continue;
             }
             const size_t parameter = steps.size();
@@ -609,6 +625,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
             CKoszul koszul(id, ambients[0], false, false);
             for (const auto &map : koszul.Maps()) koszul.HasOtherSections(map);
         });
+        collect([&]() { CKoszul(id, ambients[0], false, false).CheckSequences(); });
         Ambient test;
         collect([&]()
         {
@@ -670,6 +687,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
                 koszul.CheckMonad();
             else
                 WARN_OUT("The program did not check the exterior powers of the monad, because this needs too many line bundles.");
+            CKoszul(id, ambients[0], false, false).CheckSequences();
         }
     }
     catch (const domain_error &e)
@@ -712,9 +730,6 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         catch (const domain_error &e)
         {
             result.error = e.what();
-            if (result.error.empty())
-                result.error = "The exact sequences have no solution. Either the equations do not define a complete intersection, "
-                               "or it is singular, or the bundle does not exist.";
             if (request.simple)
                 try
                 {
