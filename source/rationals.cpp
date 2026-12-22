@@ -18,6 +18,7 @@
 
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <iomanip>
 #include <iostream>
@@ -208,6 +209,60 @@ static bool EnumeratePoints(Matrix *P, Matrix *C, Enumeration *&out)
 }
 
 
+// The Hermite form of the charges: charges = (H 0) times a unimodular matrix, with a lower
+// triangular matrix H. Returns false after an overflow, as above.
+static bool ComputeHermiteForm(Matrix *charges, Matrix *&H)
+{
+    CATCH(any_exception_error)
+    {
+        return false;
+    }
+    TRY
+    {
+        Matrix *Q = nullptr, *U = nullptr;
+        left_hermite(charges, &H, &Q, &U);
+        Matrix_Free(Q);
+        Matrix_Free(U);
+        UNCATCH(any_exception_error);
+    }
+    return true;
+}
+
+
+// Returns true if no integers, whatever their signs, have the degree of the divisor. PolyLib gives
+// no result in this case, which looks like an error.
+static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &divisor)
+{
+    const size_t n = id.GetNumCoordinates(), r = id.GetNumGLSMch();
+    Matrix *charges = Matrix_Alloc(unsigned(r), unsigned(n)), *H = nullptr;
+    if (!charges) return false;
+    for (size_t j = 0; j < r; ++j)
+        for (size_t i = 0; i < n; ++i)
+            value_set_si(charges->p[j][i], id.GetInternalCoordData()[i].GLSMch.x[j]);
+    const bool completed = ComputeHermiteForm(charges, H);
+    Matrix_Free(charges);
+    if (!completed) return false;
+
+    // Each row determines one more unknown. Numbers that could overflow and dependent charges
+    // leave the question open.
+    vector<int64_t> solution;
+    bool impossible = false;
+    for (size_t j = 0; j < r && value_notzero_p(H->p[j][j]); ++j)
+    {
+        int64_t rest = divisor.x[j];
+        double size = 0;
+        for (size_t i = 0; i < j; ++i) size += abs(double(H->p[j][i])) * abs(double(solution[i]));
+        if (size > 1e18) break;
+        for (size_t i = 0; i < j; ++i) rest -= H->p[j][i] * solution[i];
+        impossible = rest % H->p[j][j] != 0;
+        if (impossible) break;
+        solution.push_back(rest / H->p[j][j]);
+    }
+    Matrix_Free(H);
+    return impossible;
+}
+
+
 // PolyLib keeps its state in global variables.
 static mutex polylibAccess;
 
@@ -217,6 +272,11 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
                              const i32vec64 &divisor, uint64_t &out, string &error)
 {
     lock_guard<mutex> lock(polylibAccess);
+    if (HasNoIntegerSolution(id, divisor))
+    {
+        out = 0;
+        return true;
+    }
 
     const auto &coords = id.GetInternalCoordData();
     const size_t n = coords.size(), r = id.GetNumGLSMch();

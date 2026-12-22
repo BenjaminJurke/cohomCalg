@@ -560,6 +560,14 @@ ambientcohom O(0,0);
         source = self.simplex(*weights) + "ambientcohom O(-609402);\n" * 100
         self.assertEqual(self.dimensions(source), [[0] * 18] * 100)
 
+    def test_no_integer_solution(self):
+        # The first charges are multiples of 5, the class is not. Projection
+        # gives up for these numbers, and PolyLib returned nothing.
+        source = "".join(f"vertex x{i} | GLSM: ({q});\n" for i, q in enumerate((
+            "81835,409175", "57330,286650", "48380,241900", "27950,145340", "-9455,-37208", "-31000,-142217")))
+        source += "srideal [x0*x1*x2,x3*x4*x5];\nambientcohom O(-168522,-877698);\n"
+        self.assertEqual(self.dimensions(source), [[0] * 5])
+
     def test_charges_without_unit_pivot(self):
         # Coordinates of charges 6, 10 and 15 have no common divisor, although
         # each pair does. Count the solutions directly.
