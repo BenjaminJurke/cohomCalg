@@ -105,26 +105,31 @@ class Simplex
         swap(basic[r], others[c]);
     }
 
-    // Returns false if the objective has no maximum.
-    bool Maximize(vector<Rational> &objective)
+    // The first variable that increases the form, or 0
+    size_t Choose(const vector<Rational> &form) const
     {
-        for (;;)
+        size_t c = 0;
+        for (size_t j = 1; j < form.size(); ++j)
+            if (form[j].Sign() > 0 && (!c || others[j] < others[c])) c = j;
+        return c;
+    }
+
+    // Increases this variable until the first basic variable becomes zero, and
+    // exchanges them. Negative rows do not count, except for the given one,
+    // which increases. Returns false if there is no limit.
+    bool Increase(size_t c, size_t negative, vector<Rational> &objective)
+    {
+        size_t r = rows.size();
+        Rational best;
+        for (size_t i = 0; i < rows.size(); ++i)
         {
-            size_t c = 0;
-            for (size_t j = 1; j < objective.size(); ++j)
-                if (objective[j].Sign() > 0 && (!c || others[j] < others[c])) c = j;
-            if (!c) return true;
-            size_t r = rows.size();
-            Rational best;
-            for (size_t i = 0; i < rows.size(); ++i)
-            {
-                if (rows[i][c].Sign() >= 0) continue;
-                const Rational limit = -rows[i][0] / rows[i][c];
-                if (r == rows.size() || limit < best || (limit == best && basic[i] < basic[r])) { best = limit; r = i; }
-            }
-            if (r == rows.size()) return false;
-            Pivot(r, c, objective);
+            if (i != negative && (rows[i][0].Sign() < 0 || rows[i][c].Sign() >= 0)) continue;
+            const Rational limit = -rows[i][0] / rows[i][c];
+            if (r == rows.size() || limit < best || (limit == best && basic[i] < basic[r])) { best = limit; r = i; }
         }
+        if (r == rows.size()) return false;
+        Pivot(r, c, objective);
+        return true;
     }
 
   public:
@@ -134,53 +139,24 @@ class Simplex
         for (const auto &form : positive)
             for (const auto &term : form.terms)
                 if (index.insert(make_pair(term.first, others.size())).second) others.push_back(others.size());
-        const size_t n = others.size();
-        bool origin = true;
         for (const auto &form : positive)
         {
-            vector<Rational> row(n);
+            vector<Rational> row(others.size());
             row[0] = form.constant;
             for (const auto &term : form.terms) row[index[term.first]] = term.second;
-            origin = origin && row[0].Sign() >= 0;
-            basic.push_back(n + rows.size());
+            basic.push_back(others.size() + rows.size());
             rows.push_back(row);
         }
-        if (origin) return;
 
-        // Add a variable to each row that makes the origin feasible, and
-        // then minimize it.
-        const size_t extra = n + rows.size();
-        vector<Rational> objective(n + 1);
-        objective[n] = -1;
-        others.push_back(extra);
-        size_t lowest = 0;
-        for (size_t i = 0; i < rows.size(); ++i)
-        {
-            rows[i].push_back(1);
-            if (rows[i][0] < rows[lowest][0]) lowest = i;
-        }
-        Pivot(lowest, n, objective);
-        Maximize(objective);
-        feasible = !objective[0].Sign();
-        if (!feasible) return;
-        size_t column = find(others.begin() + 1, others.end(), extra) - others.begin();
-        if (column == others.size())
-        {
-            const size_t r = find(basic.begin(), basic.end(), extra) - basic.begin();
-            column = 0;
-            for (size_t j = 1; j < others.size() && !column; ++j)
-                if (rows[r][j].Sign()) column = j;
-            if (column)
-                Pivot(r, column, objective);
-            else
+        // Increase one negative row after the other. An additional variable that
+        // makes all rows positive at once would leave few entries zero.
+        vector<Rational> none(others.size());
+        for (size_t r = 0; r < rows.size() && feasible; ++r)
+            while (feasible && rows[r][0].Sign() < 0)
             {
-                rows.erase(rows.begin() + r);
-                basic.erase(basic.begin() + r);
-                return;
+                const size_t c = Choose(rows[r]);
+                feasible = c && Increase(c, r, none);
             }
-        }
-        for (auto &row : rows) row.erase(row.begin() + column);
-        others.erase(others.begin() + column);
     }
 
     bool IsFeasible() const { return feasible; }
@@ -208,7 +184,8 @@ class Simplex
                 objective[c] = objective[c] + term.second;
             }
         }
-        if (!Maximize(objective)) return false;
+        while (const size_t c = Choose(objective))
+            if (!Increase(c, rows.size(), objective)) return false;
         out = objective[0];
         return true;
     }
@@ -371,11 +348,10 @@ void LinearSystem::Simplify()
                     if (simplex.Maximum(form, value) && !value.Sign()) zero.push_back(form);
                 for (size_t unknown : own)
                 {
-                    LinearForm x, minus;
+                    LinearForm x;
                     x.terms[unknown] = 1;
-                    minus.terms[unknown] = -1;
                     Rational low;
-                    if (!simplex.Maximum(x, value) || !simplex.Maximum(minus, low)) continue;
+                    if (!simplex.Maximum(x, value) || !simplex.Maximum(Rational(-1) * x, low)) continue;
                     if (value.Floor() < (-low).Ceil())
                     {
                         consistent = false;

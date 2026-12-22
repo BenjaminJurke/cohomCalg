@@ -19,6 +19,7 @@
 #include <iostream>
 #include <fstream>
 #include <map>
+#include <stdexcept>
 
 #include "iohandler.h"
 #include "tokenizer.h"
@@ -509,7 +510,7 @@ bool CInputFile::ReadCharges(CTokenizer &tok, vector<int32_t> &out)
     if (numGLSMch < 1) numGLSMch = list.size();
     if (list.size() != numGLSMch)
     {
-        ERR_OUT("Unequal number of GLSM charges.");
+        ERR_OUT("Unequal number of GLSM charges: " << list.size() << " instead of " << numGLSMch << ".");
         return false;
     }
     out.clear();
@@ -549,7 +550,13 @@ bool CInputFile::ParseSubvarietyCommand(CTokenizer &tok)
        subvariety [(1,4),(1,4)];                                                                */
 
     tok.GetNextToken();
-    return ReadListOfCharges(tok, vEquations) && ReadSymbol(tok, ';');
+    if (!ReadListOfCharges(tok, vEquations)) return false;
+    if (vEquations.empty())
+    {
+        ERR_OUT("The list of equations is empty. Bundles on the ambient space do not need the command 'subvariety'.");
+        return false;
+    }
+    return ReadSymbol(tok, ';');
 }
 
 bool CInputFile::ParseMonadCommand(CTokenizer &tok)
@@ -560,10 +567,15 @@ bool CInputFile::ParseMonadCommand(CTokenizer &tok)
 
     int64_t r;
     tok.GetNextToken();
-    if (!ReadListOfCharges(tok, vMonadCharges) || !ReadSymbol(tok, ',') ||
-        !ReadListOfCharges(tok, vMonadConstraints) || !ReadSymbol(tok, ',')) return false;
+    if (!ReadListOfCharges(tok, vMonadCharges)) return false;
+    if (vMonadCharges.empty())
+    {
+        ERR_OUT("The first list of the monad is empty. Only the second list can be.");
+        return false;
+    }
+    if (!ReadSymbol(tok, ',') || !ReadListOfCharges(tok, vMonadConstraints) || !ReadSymbol(tok, ',')) return false;
     if (!tok.GetNextToken().GetInteger(r)) return false;
-    if (vMonadCharges.empty() || r < 0 || uint64_t(r) + vMonadConstraints.size() >= vMonadCharges.size())
+    if (r < 0 || uint64_t(r) + vMonadConstraints.size() >= vMonadCharges.size())
     {
         ERR_OUT("The rank of the monad bundle is not positive.");
         return false;
@@ -820,10 +832,15 @@ bool CInputFile::ParseInput(const char *pInputData)
             nAmbientCohomCmds++;
             bResult = ParseAmbientCohomCommand(tok);
         }
-        else if (strCommandWord.compare("subvariety") == 0 && vEquations.empty())
-            bResult = ParseSubvarietyCommand(tok);
-        else if (strCommandWord.compare("monad") == 0 && vMonadCharges.empty())
-            bResult = ParseMonadCommand(tok);
+        else if (strCommandWord.compare("subvariety") == 0 || strCommandWord.compare("monad") == 0)
+        {
+            const bool isMonad = strCommandWord.compare("monad") == 0;
+            bResult = (isMonad ? vMonadCharges : vEquations).empty();
+            if (!bResult)
+                ERR_OUT("Multiple '" << strCommandWord << "' commands are forbidden.");
+            else
+                bResult = isMonad ? ParseMonadCommand(tok) : ParseSubvarietyCommand(tok);
+        }
         else if (strCommandWord.compare("cohom") == 0)
             bResult = ParseCohomCommand(tok, false);
         else if (strCommandWord.compare("equivariantcohom") == 0)
@@ -1169,7 +1186,12 @@ void CInternalData::GetCanonicalDivisor(i32vec64 &candiv_out) const
 vector<int32_t> CInternalData::CombineCharges(const vector<int32_t> &a, const vector<int32_t> &b, int sign) const
 {
     vector<int32_t> out(a);
-    for (size_t j = 0; j < out.size(); ++j) out[j] += sign * b[j];
+    for (size_t j = 0; j < out.size(); ++j)
+    {
+        const int64_t sum = int64_t(a[j]) + sign * int64_t(b[j]);
+        if (sum > INT32_MAX || sum < -INT32_MAX) throw overflow_error("the charges are too large");
+        out[j] = int32_t(sum);
+    }
     for (size_t j = numGLSMch; j < out.size(); ++j)
     {
         const int32_t order = vActions[j - numGLSMch].order;

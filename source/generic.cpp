@@ -186,75 +186,6 @@ size_t CGeneric::AddDerivative(size_t polynomial, size_t coordinate)
     return polynomials.size() - 1;
 }
 
-// A line bundle can have sections on S that are not polynomials. They come from
-// H^k on X of its products with k of the O(-F) and would lead to more general maps.
-void CGeneric::RequirePolynomials(const Charges &charges)
-{
-    if (equations.size() > maxEquations)
-        throw TooLarge("There are too many equations for the calculation for general maps.");
-    vector<Charges> products(1, charges);          // by the set of the F, as bits
-    for (const auto &equation : equations)
-        for (size_t i = 0, size = products.size(); i < size; ++i)
-            products.push_back(id.CombineCharges(products[i], equation, -1));
-    Load(set<Charges>(products.begin(), products.end()));
-    for (size_t forms = 1; forms < products.size(); ++forms)
-        if (bundles.at(products[forms]).cohomology.GetDimensions()[CBits::CountBits(forms)])
-            throw TooLarge("The maps of the monad can have entries on S that are not polynomials in the coordinates. "
-                           "The calculation for general maps does not support this.");
-}
-
-// Whether all monomials vanish somewhere on X
-bool CGeneric::HasBasePoints(const Polynomial &polynomial)
-{
-    for (const auto &cones : Faces((1ULL << id.GetNumCoordinates()) - 1))
-        for (uint64_t cone : cones)
-        {
-            const auto vanishes = [&](const Term &term)
-            {
-                for (size_t i = 0; i < term.exponents.size(); ++i)
-                    if (term.exponents[i] && cone >> i & 1) return true;
-                return false;
-            };
-            if (all_of(polynomial.begin(), polynomial.end(), vanishes)) return true;
-        }
-    return false;
-}
-
-// By Bertini's theorem, general polynomials without common zeros define a smooth
-// S and maps of full rank, if the rank of the bundle is large enough. Otherwise
-// test the exterior power after the last one. It vanishes for a bundle, and has
-// cohomology if S is singular or if the maps do not have the full rank.
-void CGeneric::TestBundle(const Module &module)
-{
-    const size_t rank = monad.N.size() - monad.M.size() - size_t(monad.r), dimension = id.GetDimension() - equations.size();
-    const bool isSum = monad.M.empty() && !monad.r;
-    tested = false;
-    try
-    {
-        // Without tangent, the polynomials are the equations and the maps.
-        const size_t number = monad.tangent ? equations.size() : isSum ? 0 : polynomials.size();
-        tested = monad.tangent || isSum || rank >= dimension;
-        for (size_t i = 0; i < number && tested; ++i) tested = !HasBasePoints(polynomials[i]);
-        if (tested) return;
-
-        // The matrices are small if the charges are on average half of those of
-        // the canonical bundle.
-        const Module power = Power(Dual(module), rank + 1);
-        Charges twist(canonical.size(), 0);
-        for (size_t j = 0; j < id.GetNumGLSMch(); ++j)
-        {
-            int64_t sum = 0;
-            for (const auto &generator : power) sum += generator.charges[j];
-            twist[j] = int32_t(canonical[j] / 2 - sum / int64_t(power.size()));
-        }
-        int64_t euler;
-        for (uint64_t x : Cohomology(power, twist, dimension + 1, euler))
-            if (x) throw domain_error("General equations do not define a smooth complete intersection with this bundle.");
-        tested = true;
-    }
-    catch (const TooLarge &) {}
-}
-
 // Chooses the maps of the monad. The first polynomials are the equations.
 CGeneric::Module CGeneric::Bundle()
 {
@@ -268,8 +199,6 @@ CGeneric::Module CGeneric::Bundle()
     {
         for (size_t i = 0; i < n; ++i)
         {
-            if (r) RequirePolynomials(monad.N[i]);
-            for (const auto &charges : monad.M) RequirePolynomials(id.CombineCharges(charges, monad.N[i], -1));
             for (size_t a = 0; a < r; ++a)
                 out[a].arrows.push_back(Arrow{r + i, 0, AddRandomPolynomial(monad.N[i]), 1});
             for (size_t j = 0; j < monad.M.size(); ++j)
@@ -1013,15 +942,17 @@ vector<uint64_t> CGeneric::Cohomology(const Module &module, const Charges &twist
 
 vector<uint64_t> CGeneric::Dimensions(CInternalData::BundleType type, size_t power, const Charges &twist)
 {
-    // With the rank n of V, L^k V* = L^(n-k) V x det V*. The smaller power is easier.
+    // With the rank n of V, L^k V* = L^(n-k) V x det V*, and the same holds for V and
+    // V* exchanged. The smaller power is easier.
     const size_t rank = monad.N.size() - monad.M.size() - size_t(monad.r);
-    const bool isPower = type == CInternalData::POWER_OF_DUAL || type == CInternalData::HODGE_DIAMOND;
-    const bool exchange = isPower && power <= rank && 2 * power > rank;
+    bool dual = type == CInternalData::POWER_OF_DUAL || type == CInternalData::HODGE_DIAMOND;
     Charges ownTwist = twist;
-    if (exchange)
+    if ((dual || type == CInternalData::POWER) && power <= rank && 2 * power > rank)
     {
-        for (const auto &charges : monad.N) ownTwist = id.CombineCharges(ownTwist, charges, -1);
-        for (const auto &charges : monad.M) ownTwist = id.CombineCharges(ownTwist, charges, 1);
+        for (const auto &charges : monad.N) ownTwist = id.CombineCharges(ownTwist, charges, dual ? -1 : 1);
+        for (const auto &charges : monad.M) ownTwist = id.CombineCharges(ownTwist, charges, dual ? 1 : -1);
+        power = rank - power;
+        dual = !dual;
     }
 
     const size_t dimension = id.GetDimension() - equations.size(), half = (dimension + 1) / 2;
@@ -1040,12 +971,6 @@ vector<uint64_t> CGeneric::Dimensions(CInternalData::BundleType type, size_t pow
         restrictions.clear();
         for (const auto &equation : equations) AddRandomPolynomial(equation);
         Module module = Bundle();
-        if (p == primes[0] && type != CInternalData::LINE_BUNDLE)
-        {
-            steps = maxSteps - maxSteps / 10;      // do not spend most of the time on the test
-            TestBundle(module);
-            steps = 0;
-        }
         switch (type)
         {
             case CInternalData::LINE_BUNDLE:
@@ -1056,9 +981,10 @@ vector<uint64_t> CGeneric::Dimensions(CInternalData::BundleType type, size_t pow
             case CInternalData::DUAL_BUNDLE:
                 module = Dual(module);
                 break;
+            case CInternalData::POWER:
             case CInternalData::POWER_OF_DUAL:
             case CInternalData::HODGE_DIAMOND:
-                module = exchange ? Power(module, rank - power) : Power(Dual(module), power);
+                module = Power(dual ? Dual(module) : module, power);
                 break;
             case CInternalData::ENDOMORPHISMS:
                 module = Product(module, Dual(module));

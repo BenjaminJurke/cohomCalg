@@ -955,12 +955,14 @@ ambientcohom O(0,0,0);
     def test_general_equations_without_smooth_solution(self):
         # The variable e divides all polynomials of degree (-1,3) in the first
         # space, and e^3 is the only one of degree (-3,3) in the second one.
-        error = "General equations do not define a smooth complete intersection with this bundle."
+        error = "S is singular for all equations with these charges."
         for columns, ideal, equations, request in (
             ("1,0;1,0;1,0;0,1;-3,1", "a*b*c,d*e", "(-1,3)", "Cotangent(0,1)"),
             ("1,0;1,0;0,1;0,1;-1,1", "a*b,c*d*e", "(-3,3),(0,1)", "EndTangent"),
             # The variable d divides the equation, but the numbers fit those of a K3 surface.
             ("1,0,0;1,0,0;0,1,0;-3,1,0;0,0,1;0,0,1", "a*b,c*d,e*f", "(-1,2,2)", "EndTangent"),
+            # At a=c=0, the only derivative that is not zero is a linear form in b and d.
+            ("2;4;1;4", "a*b*c*d", "(6)", "EndTangent"),
         ):
             source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdef", columns.split(";")))
             source += f"srideal [{ideal}];\nsubvariety [{equations}];\n"
@@ -968,6 +970,10 @@ ambientcohom O(0,0,0);
                 before, after = self.bundles(source, request, request + " generic")
                 self.assertNotEqual(before[1][0], "False")
                 self.assertEqual(after[1], ["False", error])
+                if equations == "(-1,3)":
+                    # Line bundles only need a complete intersection. The equation is a multiple of e,
+                    # and the product of e and the classes 1/(d^4*e) is zero.
+                    self.assertEqual(self.bundles(source, "O(4,-2) generic")[0][1], ["6", "3", "18"])
 
     def test_general_maps(self):
         plane = self.projective_spaces(2)
@@ -995,9 +1001,39 @@ ambientcohom O(0,0,0);
         # which vanishes somewhere on S.
         source = self.projective_spaces(1, 2) + "subvariety [(0,2)];\n"
         source += "monad [(2,1),(1,1),(0,2),(1,2),(2,0)],[(3,0)],0;\n"
-        before, after = self.bundles(source, "Lambda3DualMonad(2,2)", "Lambda3DualMonad(2,2) generic")
-        self.assertEqual(before[2], [["a1", "11", "19"]])
-        self.assertEqual(after[1], ["False", "General equations do not define a smooth complete intersection with this bundle."])
+        error = "There is no bundle for the charges of the monad. No map %s has the full rank everywhere on S."
+        for result in self.bundles(source, "Lambda3DualMonad(2,2)", "Lambda3DualMonad(2,2) generic", "Monad"):
+            self.assertEqual(result[1], ["False", error % "to the line bundles of the second list"])
+        self.assertEqual(self.bundles(source, "O(0,0)")[0][1], ["1", "0", "0"])
+
+        lines = self.projective_spaces(1, 1)
+        plane = self.projective_spaces(2)
+        blowup = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abcde", ("1,0", "1,0", "1,0", "0,1", "-3,1")))
+        blowup += "srideal [a*b*c,d*e];"
+        columns = ("1,0,0", "1,0,0", "0,1,0", "0,1,0", "0,0,1", "-3,0,1")
+        threefold = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abcdef", columns)) + "srideal [a*b,c*d,e*f];"
+        for source, request, expected in (
+            # One map is enough to exclude a bundle, whatever the other one is.
+            (plane + "monad [(1),(1),(5),(5)],[(3)],1;", "DualMonad", "to the line bundles of the second list"),
+            # The two sections of O(1,0) and O(0,1) vanish at a point of P1 x P1.
+            (lines + "monad [(1,0),(0,1)],[],1;", "Monad", "from O^1"),
+            # Both forms in the same coordinates have no common zero.
+            (lines + "monad [(1,0),(1,0)],[],1;", "Monad", None),
+            # Two columns with different charges are linearly dependent at some points.
+            (plane + "monad [(0),(0),(0)],[(1),(2)],0;", "DualMonad", "to the line bundles of the second list"),
+            # The equation is e times a linear form. Only the surface e=0 contains points where both forms vanish.
+            (blowup + "subvariety [(-2,1)]; monad [(1,0),(3,0)],[],1;", "Monad", "from O^1"),
+            # Two rows vanish at f=0, and the others are linear forms in a and b, whose determinant has zeros.
+            (threefold + "monad [(-2,0,1),(-6,0,2),(1,0,0),(1,0,0)],[],2;", "EndMonad generic", "from O^2"),
+            # A line meets the point where both forms vanish, or not.
+            (plane + "subvariety [(1)]; monad [(0),(0)],[(1)],0;", "Monad", None),
+        ):
+            with self.subTest(source=source[-60:]):
+                result = self.bundles(source, request)[0]
+                if expected:
+                    self.assertEqual(result[1], ["False", error % expected])
+                else:
+                    self.assertNotEqual(result[1][0], "False")
 
     def test_general_maps_that_are_not_polynomials(self):
         # O(-1,3) has two sections on S, but there is no polynomial of this degree.
@@ -1007,6 +1043,78 @@ ambientcohom O(0,0,0);
         self.assertEqual(before, ["Monad", ["a1", "a1", "0"], [["a1", "0", "11"]]])
         self.assertEqual(after[:3], before)
         self.assertIn("not polynomials in the coordinates", after[3])
+        self.assertEqual(self.warnings(source + "cohom Monad;"), "")
+        # All polynomials vanish at the points of S with y=0, but other sections do not have to.
+        source = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abxy", ("1,0", "1,0", "0,1", "-1,1")))
+        source += "srideal [a*b,x*y]; subvariety [(2,1)]; monad [(0,0)],[],0;"
+        source = source.replace("[(0,0)],[]", "[(0,0),(0,0)],[(-1,1)]")
+        self.assertRegex(self.warnings(source + "cohom Monad;"),
+                         "No map to the line bundles of the second list with polynomials as entries has the full rank everywhere on S")
+        self.assertEqual(self.bundles(source, "Monad generic")[0][3],
+                         "This assumes that the bundle exists, which was not completely checked")
+
+    def test_powers_of_the_tangent_bundle_for_general_equations(self):
+        # On P1 x P2 x E with an elliptic curve E, T is a sum A + B + O, where A has
+        # 3 and B has 8 sections. L^2 B has 10, A x B has 24 and A x L^2 B has 30.
+        source = self.projective_spaces(1, 2, 2) + "subvariety [(0,0,3)];\n"
+        self.assertEqual([x[1] for x in self.bundles(source, *(f"Lambda{p}Tangent generic" for p in (1, 2, 3)))],
+                         [[str(n), str(n), "0", "0", "0"] for n in (3 + 8 + 1, 24 + 3 + 10 + 8, 30 + 24 + 10)])
+
+    def test_unchecked_geometry_for_general_equations(self):
+        # The program does not check these charges, but they lead to a usual quartic.
+        source = self.simplex(2, 2, 2, 2) + "subvariety [(8)];\n"
+        note = ". This assumes that S is a smooth complete intersection, which was not completely checked"
+        self.assertEqual(self.bundles(source, "EndTangent generic")[0][3], self.GENERAL + note)
+        # The remark is also necessary if the exact sequences alone fix all numbers.
+        self.assertEqual(self.bundles(source, "Cotangent generic")[0], ["Cotangent", ["0", "20", "0"], [], note[2:]])
+        # The program does not check maps to so many different line bundles.
+        source = self.projective_spaces(1, 1) + "monad [%s],[%s],0;\n" % (
+            ",".join(f"(0,{i})" for i in range(36)), ",".join(f"(1,{i})" for i in range(40, 73)))
+        note = "This assumes that the bundle exists, which was not completely checked"
+        results = self.bundles(source, "DualMonad", "DualMonad generic")
+        self.assertEqual(results, [["DualMonad", ["1", "595", "0"], []], ["DualMonad", ["1", "595", "0"], [], note]])
+        self.assertIn("did not check that the map to the line bundles of the second list can have the full rank everywhere on S, "
+                      "because there are too many different charges.", self.warnings(source + "cohom DualMonad;"))
+        # The invariant cubics are singular, but other cubics are not.
+        source = self.projective_spaces(2) + "subvariety [(3)]; action 2 (0,0,1), (1);\nequivariantcohom Tangent generic;\n"
+        results = self.bundles(source, "Tangent generic")
+        self.assertEqual([x[1] for x in results],
+                         [["False", "S is singular for all equations with these charges and characters."]] * 2 + [["1", "1"]])
+
+    def test_ranges_do_not_exclude_each_other(self):
+        # On this cubic surface, the dimension h^2 = a2 - a1 - 12 is not negative, so that a2 is at least 12.
+        source = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abcde", ("1,0", "1,0", "1,0", "0,1", "1,1")))
+        source += "srideal [a*b*c,d*e]; subvariety [(3,1)];\n"
+        self.assertEqual(self.bundles(source, "Tangent(0,2)")[0][1:],
+                         [["a1", "a2", "-12-a1+a2"], [["a1", "0", "23"], ["a2", "12", "36"]]])
+
+    def test_overflow_only_stops_one_request(self):
+        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1)'] * 100)}],[(2)],0;\n"
+        results = self.bundles(source, "Monad", "Lambda9DualMonad", "Tangent")
+        self.assertEqual(results[0][1:], [["a1", "-485+a1", "0", "0"], [["a1", "485", "500"]]])
+        self.assertRegex(results[1][1][1], "^Arithmetic overflow: ")
+        self.assertEqual(results[2][1], ["0", "101", "1", "0"])
+        # The first Chern number of the bundle does not fit in 32 bits.
+        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1000000)'] * 3000)}],[],0;\n"
+        results = self.bundles(source, "Monad", "Tangent")
+        self.assertEqual(results[0][1], ["False", "Arithmetic overflow: the charges are too large."])
+        self.assertEqual(results[1][1], ["0", "101", "1", "0"])
+
+    def test_messages_for_bundle_statements(self):
+        source = self.projective_spaces(1, 1)
+        for text, message in (
+            ("subvariety [(1,1)]; subvariety [(1,1)];", "Multiple 'subvariety' commands are forbidden."),
+            ("monad [(1,1)],[],0; monad [(1,1)],[],0;", "Multiple 'monad' commands are forbidden."),
+            ("subvariety [];", "The list of equations is empty."),
+            ("monad [],[(1,1)],0;", "The first list of the monad is empty."),
+            ("subvariety [(1,1),(1)];", "Unequal number of GLSM charges: 1 instead of 2."),
+            ("monad [(1,1),(1,1,2)],[],0;", "Unequal number of GLSM charges: 3 instead of 2."),
+            ("cohom Tangent(1);", "Unequal number of GLSM charges: 1 instead of 2."),
+        ):
+            with self.subTest(text=text):
+                result = self.invoke(source + text + "cohom O(0,0);", "--nomonomfile")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("ERROR: " + message, result.stderr)
 
     def test_general_equations_with_action(self):
         # The numbers for the characters add up to those without the action.

@@ -4,8 +4,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <functional>
-#include <stdexcept>
 #include "main.h"
 
 using namespace std;
@@ -20,10 +18,6 @@ namespace
     // About a second
     constexpr uint64_t workLimit = 300000000;
 
-    struct NotChecked : runtime_error
-    {
-        explicit NotChecked(const string &reason) : runtime_error(reason) {}
-    };
     const char *const invalid = "the charges and the Stanley-Reisner ideal do not describe a complete simplicial fan";
     const char *const tooLarge = "the numbers are too large";
 
@@ -66,6 +60,17 @@ void CGeometry::Monomials::Add(const Monomials &other)
     }
     for (size_t i = 0; i < sum.size(); ++i) sum[i] = (sum[i] + other.sum[i]) % prime;
     weight = (weight + other.weight) % prime;
+}
+
+// The product with an additional variable
+CGeometry::Monomials CGeometry::Monomials::Times(size_t variable, size_t size) const
+{
+    Monomials out(*this);
+    out.first.resize(size);
+    out.sum.resize(size);
+    out.first[variable] = 1;
+    out.sum[variable] = weight;
+    return out;
 }
 
 CGeometry::Vector CGeometry::Monomials::Difference() const
@@ -121,8 +126,11 @@ size_t CGeometry::Eliminate(vector<Vector> &rows, size_t columns, int64_t p, int
 
 bool CGeometry::AreIndependent(vector<Vector> rows)
 {
+    size_t columns = n;
+    for (const auto &row : rows) columns = max(columns, row.size());
+    for (auto &row : rows) row.resize(columns);
     int64_t determinant;
-    return Eliminate(rows, n + equations.size(), prime, determinant) == rows.size();
+    return Eliminate(rows, columns, prime, determinant) == rows.size();
 }
 
 size_t CGeometry::RankOfCharges(uint64_t coordinates, int64_t p)
@@ -152,7 +160,18 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
     if (necessary != outside) return;
     if (!next)
     {
-        cones.push_back(id.GetCompleteUnion() & ~outside);
+        MaximalCone cone{id.GetCompleteUnion() & ~outside, List(outside), {}, 0};
+        if (cone.outside.size() != r) throw NotChecked(invalid);
+        vector<Vector> rows(r, Vector(2 * r));
+        for (size_t j = 0; j < r; ++j)
+        {
+            for (size_t k = 0; k < r; ++k) rows[j][k] = Mod(Charge(cone.outside[k], j), prime);
+            rows[j][r+j] = 1;
+        }
+        if (Eliminate(rows, r, prime, cone.multiplicity) < r) throw NotChecked(invalid);
+        cone.multiplicity = min(cone.multiplicity, prime - cone.multiplicity);
+        for (const auto &row : rows) cone.inverse.emplace_back(row.begin() + ptrdiff_t(r), row.end());
+        cones.push_back(cone);
         return;
     }
     for (size_t i : List(next & ~excluded))
@@ -162,122 +181,141 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
     }
 }
 
-// Finds the multiplicity of the cone and the monomial of each equation that does
-// not vanish at the fixed point of the cone.
-void CGeometry::CheckMaximalCone(uint64_t cone)
+// The points of X at a cone are singular if its multiplicity is not 1.
+void CGeometry::CheckMultiplicity(const MaximalCone &cone)
 {
-    const vector<size_t> outside = List(id.GetCompleteUnion() & ~cone);
-    if (outside.size() != r) throw NotChecked(invalid);
-    vector<Vector> rows(r, Vector(r + equations.size()));
-    for (size_t j = 0; j < r; ++j)
-    {
-        for (size_t k = 0; k < r; ++k) rows[j][k] = Mod(Charge(outside[k], j), prime);
-        for (size_t a = 0; a < equations.size(); ++a) rows[j][r+a] = Mod(equations[a][j], prime);
-    }
-    int64_t multiplicity;
-    if (Eliminate(rows, r, prime, multiplicity) < r) throw NotChecked(invalid);
-    multiplicity = min(multiplicity, prime - multiplicity);
-    if (!bestMultiplicity || multiplicity < bestMultiplicity)
-    {
-        bestMultiplicity = multiplicity;
-        bestCone = cone;
-    }
-    bool good = multiplicity == 1;
-    for (int64_t q = 2, rest = multiplicity; rest > 1; ++q)
+    for (int64_t q = 2, rest = cone.multiplicity; rest > 1; ++q)
     {
         Spend(1);
         if (q * q > rest) q = rest;
         if (rest % q) continue;
         while (rest % q == 0) rest /= q;
         // This fails if the remainder is not the actual determinant.
-        if (RankOfCharges(id.GetCompleteUnion() & ~cone, q) == r) throw NotChecked(tooLarge);
+        if (RankOfCharges(id.GetCompleteUnion() & ~cone.coordinates, q) == r) throw NotChecked(tooLarge);
         primes.insert(q);
     }
-
-    for (size_t a = 0; a < equations.size(); ++a)
-    {
-        // The remainders are the exponents if they solve the equations.
-        Vector exponents(n);
-        for (size_t k = 0; k < r; ++k) exponents[outside[k]] = rows[k][r+a];
-        bool solved = HasCharacters(a, exponents);
-        for (size_t j = 0; j < r; ++j)
-        {
-            int64_t sum = -equations[a][j];
-            for (size_t k = 0; k < r; ++k) sum += rows[k][r+a] * Charge(outside[k], j);
-            solved = solved && !sum;
-        }
-        if (!solved) basePointFree[a] = good = false;
-        if (basePointFree[a]) AddMonomial(a, exponents);
-    }
-    if (!good) todo.push_back(cone);
 }
 
-bool CGeometry::HasCharacters(size_t equation, const Vector &exponents) const
+// The remainders of the exponents of the other coordinates for these charges
+CGeometry::Vector CGeometry::Solve(const MaximalCone &cone, const Vector &right)
 {
-    for (const auto &action : id.GetActions())
+    Spend(r, r);
+    Vector out(r);
+    for (size_t k = 0; k < r; ++k)
+        for (size_t j = 0; j < r; ++j) out[k] = (out[k] + cone.inverse[k][j] * Mod(right[j], prime)) % prime;
+    return out;
+}
+
+bool CGeometry::HasCharacters(const Charges &charges, const Vector &exponents) const
+{
+    for (size_t k = 0; r + k < charges.size(); ++k)
     {
-        int64_t character = -action.equations[equation];
+        const auto &action = id.GetActions()[k];
+        int64_t character = -charges[r+k];
         for (size_t i = 0; i < n; ++i) character += exponents[i] % action.order * action.weights[i];
-        if (equivariant && character % action.order) return false;
+        if (character % action.order) return false;
     }
     return true;
 }
 
-void CGeometry::AddMonomial(size_t equation, const Vector &exponents)
+// The exponents of the monomial that does not vanish at the fixed point of the
+// cone, or nothing if there is none
+CGeometry::Vector CGeometry::FindMonomial(const MaximalCone &cone, const Charges &charges)
 {
-    Spend(10, n);
-    Monomials monomial;
-    monomial.first = exponents;
-    monomial.first.resize(n + equations.size());
-    // Needed for sums of several polynomials with a variable factor for each
-    monomial.first[n+equation] = 1;
-    monomial.weight = int64_t(random() % uint64_t(prime));
-    for (int64_t x : monomial.first) monomial.sum.push_back(x % prime * monomial.weight % prime);
-    uint64_t support = 0, ones = 0;
-    for (size_t i = 0; i < n; ++i)
+    // The remainders are the exponents if they solve the equations.
+    const Vector solution = Solve(cone, Vector(charges.begin(), charges.begin() + ptrdiff_t(r)));
+    for (size_t j = 0; j < r; ++j)
     {
-        if (exponents[i]) support |= uint64_t(1) << i;
-        if (exponents[i] == 1) ones |= uint64_t(1) << i;
+        int64_t sum = -charges[j];
+        for (size_t k = 0; k < r; ++k) sum += solution[k] * Charge(cone.outside[k], j);
+        if (sum) return Vector();
     }
-    polynomials[equation][make_pair(support, ones)].Add(monomial);
+    Vector exponents(n);
+    for (size_t k = 0; k < r; ++k) exponents[cone.outside[k]] = solution[k];
+    return HasCharacters(charges, exponents) ? exponents : Vector();
 }
 
-// Lists all monomials of an equation. The charges determine the exponents x of
-// the coordinates outside of a maximal cone from the others, D*x = f - C*y.
-void CGeometry::FindMonomials(size_t equation, uint64_t expected)
+// General polynomials with these charges. Without base points, the monomials that
+// do not vanish at the fixed points of the maximal cones are enough. Otherwise the
+// cones where the polynomial vanishes at the fixed point are added to the set.
+vector<CGeometry::Polynomial> CGeometry::Choose(const vector<Charges> &charges, set<uint64_t> &vanishing)
 {
-    Spend(expected, 10 * n);
-    const vector<size_t> inside = List(bestCone), outside = List(id.GetCompleteUnion() & ~bestCone);
-    const auto right = [&](size_t j, size_t k) -> int64_t
+    vector<map<Polynomial::value_type::first_type, Monomials> > sorted(charges.size());
+    map<Charges, vector<size_t> > same;
+    for (size_t a = 0; a < charges.size(); ++a) same[charges[a]].push_back(a);
+    for (const auto &entry : same)
     {
-        return k < dimX ? Charge(inside[k], j) : equations[equation][j];
-    };
-    vector<Vector> rows(r, Vector(r + dimX + 1));
-    for (size_t j = 0; j < r; ++j)
-    {
-        for (size_t k = 0; k < r; ++k) rows[j][k] = Mod(Charge(outside[k], j), prime);
-        for (size_t k = 0; k <= dimX; ++k) rows[j][r+k] = Mod(right(j, k), prime);
-    }
-    int64_t determinant;
-    Eliminate(rows, r, prime, determinant);
-    vector<Inequality> inequalities;
-    for (size_t k = 0; k < r; ++k)
-    {
-        Inequality next{Vector(dimX + 1), 0, uint64_t(1) << k};
-        for (size_t i = 0; i <= dimX; ++i)
+        // The same monomials, but independent combinations
+        const auto add = [&](const Vector &exponents)
         {
-            next.a[i] = rows[k][r+i] * bestMultiplicity % prime;
-            if (next.a[i] > prime / 2) next.a[i] -= prime;
+            uint64_t support = 0, ones = 0;
+            for (size_t i = 0; i < n; ++i)
+            {
+                if (exponents[i]) support |= uint64_t(1) << i;
+                if (exponents[i] == 1) ones |= uint64_t(1) << i;
+            }
+            Spend(10 * entry.second.size(), n);
+            for (size_t a : entry.second)
+            {
+                Monomials monomial;
+                monomial.first = exponents;
+                monomial.weight = int64_t(random() % uint64_t(prime));
+                for (int64_t x : exponents) monomial.sum.push_back(x % prime * monomial.weight % prime);
+                Monomials &sum = sorted[a][make_pair(support, ones)];
+                if (sum.first.empty()) Spend(30, n);     // limits the memory
+                sum.Add(monomial);
+            }
+        };
+        bool basePointFree = true;
+        for (const auto &cone : cones)
+        {
+            if (!FindMonomial(cone, entry.first).empty()) continue;
+            basePointFree = false;
+            vanishing.insert(cone.coordinates);
         }
-        inequalities.push_back(next);
+        if (!basePointFree)
+            FindMonomials(entry.first, add);
+        else
+            for (const auto &cone : cones) add(FindMonomial(cone, entry.first));
     }
-    for (size_t j = 0; j < r; ++j)
-        for (size_t i = 0; i <= dimX; ++i)
+    // Vectors are much faster to read than maps.
+    vector<Polynomial> out;
+    for (const auto &polynomial : sorted) out.emplace_back(polynomial.begin(), polynomial.end());
+    return out;
+}
+
+// Lists all monomials with these charges. The charges determine the exponents x of
+// the coordinates outside of a maximal cone from the others, D*x = f - C*y.
+void CGeometry::FindMonomials(const Charges &charges, const function<void(const Vector &)> &add)
+{
+    const uint64_t expected = dimensions.at(charges)[0];
+    if (!expected) return;
+    Spend(expected, 10 * n);
+    const MaximalCone &cone = *min_element(cones.begin(), cones.end(), [](const MaximalCone &a, const MaximalCone &b)
+    {
+        return a.multiplicity < b.multiplicity;
+    });
+    const vector<size_t> inside = List(cone.coordinates);
+    vector<Inequality> inequalities;
+    for (size_t k = 0; k < r; ++k) inequalities.push_back(Inequality{Vector(dimX + 1), 0, uint64_t(1) << k});
+    for (size_t i = 0; i <= dimX; ++i)
+    {
+        Vector right(charges.begin(), charges.begin() + ptrdiff_t(r));
+        for (size_t j = 0; j < r && i < dimX; ++j) right[j] = Charge(inside[i], j);
+        const Vector solution = Solve(cone, right);
+        for (size_t k = 0; k < r; ++k)
         {
-            int64_t sum = -bestMultiplicity * right(j, i);
-            for (size_t k = 0; k < r; ++k) sum += inequalities[k].a[i] * Charge(outside[k], j);
+            int64_t &x = inequalities[k].a[i];
+            x = solution[k] * cone.multiplicity % prime;
+            if (x > prime / 2) x -= prime;
+        }
+        for (size_t j = 0; j < r; ++j)
+        {
+            int64_t sum = -cone.multiplicity * right[j];
+            for (size_t k = 0; k < r; ++k) sum += inequalities[k].a[i] * Charge(cone.outside[k], j);
             if (sum) throw NotChecked(tooLarge);
         }
+    }
     for (auto &row : inequalities)
     {
         row.bound = row.a.back();
@@ -356,11 +394,11 @@ void CGeometry::FindMonomials(size_t equation, uint64_t expected)
             {
                 int64_t x = solution[k].bound;
                 for (size_t i = 0; i < dimX; ++i) x -= solution[k].a[i] * y[i];
-                if (x % bestMultiplicity) return;
-                exponents[outside[k]] = x / bestMultiplicity;
+                if (x % cone.multiplicity) return;
+                exponents[cone.outside[k]] = x / cone.multiplicity;
             }
-            if (!HasCharacters(equation, exponents)) return;
-            AddMonomial(equation, exponents);
+            if (!HasCharacters(charges, exponents)) return;
+            add(exponents);
             ++count;
             return;
         }
@@ -382,6 +420,20 @@ void CGeometry::FindMonomials(size_t equation, uint64_t expected)
     if (count != expected) throw NotChecked(invalid);
 }
 
+// The part of a polynomial without the coordinates of the cone, which vanish
+CGeometry::Monomials CGeometry::OnOrbit(const Polynomial &polynomial, uint64_t cone)
+{
+    Monomials out;
+    Spend(polynomial.size());
+    for (const auto &entry : polynomial)
+    {
+        if (entry.first.first & cone) continue;
+        Spend(n);
+        out.Add(entry.second);
+    }
+    return out;
+}
+
 void CGeometry::CheckOrbits()
 {
     // Without base points and singularities of X, the general S is smooth by
@@ -390,14 +442,9 @@ void CGeometry::CheckOrbits()
     // orbits of all its subsets. Start with the other maximal cones and remove
     // coordinates until it holds.
     empty = true;
-    // Vectors are much faster to read than maps.
-    vector<vector<pair<Polynomial::key_type, Monomials> > > entries;
-    for (auto &polynomial : polynomials)
-    {
-        entries.emplace_back();
-        for (auto &entry : polynomial) entries.back().emplace_back(entry.first, std::move(entry.second));
-        polynomial.clear();
-    }
+    vector<uint64_t> todo;
+    for (const auto &cone : cones)
+        if (cone.multiplicity != 1 || basePoints.count(cone.coordinates)) todo.push_back(cone.coordinates);
     set<uint64_t> seen(todo.begin(), todo.end());
     if (seen.insert(0).second) todo.push_back(0);
     while (!todo.empty())
@@ -413,22 +460,23 @@ void CGeometry::CheckOrbits()
         const vector<size_t> coordinates = List(cone);
         vector<Vector> differences;
         vector<map<size_t, Monomials> > derivatives;
-        for (const auto &polynomial : entries)
+        for (const auto &equation : equations)
         {
-            Monomials onOrbit;
+            const Monomials onOrbit = OnOrbit(equation, cone);
+            if (!onOrbit.first.empty())
+            {
+                differences.push_back(onOrbit.Difference());
+                continue;
+            }
             map<size_t, Monomials> derivative;
-            Spend(polynomial.size());
-            for (const auto &entry : polynomial)
+            for (const auto &entry : equation)
             {
                 const uint64_t vanishing = entry.first.first & cone;
-                if (vanishing && (!onOrbit.first.empty() || CBits::CountBits(vanishing) > 1 || !(vanishing & entry.first.second)))
-                    continue;
+                if (CBits::CountBits(vanishing) > 1 || !(vanishing & entry.first.second)) continue;
                 Spend(n);
-                if (vanishing) derivative[List(vanishing)[0]].Add(entry.second);
-                else onOrbit.Add(entry.second);
+                derivative[List(vanishing)[0]].Add(entry.second);
             }
-            if (onOrbit.first.empty()) derivatives.push_back(derivative);
-            else differences.push_back(onOrbit.Difference());
+            derivatives.push_back(derivative);
         }
         const auto add = [&](uint64_t face)
         {
@@ -468,7 +516,8 @@ void CGeometry::CheckOrbits()
             map<size_t, Monomials> combination;
             for (size_t a = 0; a < derivatives.size(); ++a)
                 if (rows >> a & 1)
-                    for (const auto &entry : derivatives[a]) combination[entry.first].Add(entry.second);
+                    for (const auto &entry : derivatives[a])
+                        combination[entry.first].Add(entry.second.Times(n + a, n + derivatives.size()));
             vector<Vector> all(differences);
             for (const auto &entry : combination) all.push_back(entry.second.Difference());
             Spend(1 + combination.size(), n);
@@ -479,23 +528,92 @@ void CGeometry::CheckOrbits()
     }
 }
 
-CGeometry::CGeometry(const CInternalData &data, const vector<uint64_t> &numMonomials, bool withAction)
-    : id(data), equivariant(withAction), equations(data.GetEquations()), n(data.GetNumCoordinates()), r(data.GetNumGLSMch()),
-      dimX(data.GetDimension()), polynomials(equations.size()), basePointFree(equations.size(), true)
+bool CGeometry::IsDegenerate(const vector<Charges> &from, const vector<Charges> &to)
+{
+    if (!notChecked.empty()) throw NotChecked(notChecked);
+    if (empty) return false;
+    work = 0;
+    const bool injective = from.size() < to.size();
+    const vector<Charges> &shorter = injective ? from : to, &longer = injective ? to : from;
+    const size_t columns = shorter.size();
+    Spend(longer.size() * columns, 10 * n);
+    vector<Charges> charges;
+    for (const auto &row : longer)
+        for (const auto &column : shorter) charges.push_back(id.CombineCharges(injective ? row : column, injective ? column : row, -1));
+    set<uint64_t> first(basePoints);
+    first.insert(0);
+    const vector<Polynomial> entries = Choose(charges, first);
+
+    // A combination of the columns vanishes at such a point. Its nonzero
+    // coefficients are additional variables. Columns with the same charges can
+    // be mixed, so that all of them or none have nonzero coefficients.
+    vector<size_t> kind(columns);
+    size_t kinds = 0;
+    for (size_t j = 0; j < columns; ++j)
+    {
+        const size_t other = size_t(find(shorter.begin(), shorter.end(), shorter[j]) - shorter.begin());
+        kind[j] = other < j ? kind[other] : kinds++;
+    }
+    if (kinds >= 32) throw NotChecked("there are too many different charges");
+    for (uint64_t chosen = 1; chosen >> kinds == 0; ++chosen)
+    {
+        set<uint64_t> seen(first);
+        vector<uint64_t> todo(first.rbegin(), first.rend());    // the largest orbit first
+        while (!todo.empty())
+        {
+            const uint64_t cone = todo.back();
+            todo.pop_back();
+            Spend(1 + equations.size() + entries.size(), n);
+            vector<Vector> differences;
+            bool vanishes = false;             // a polynomial that is not zero everywhere
+            for (const auto &equation : equations)
+            {
+                const Monomials onOrbit = OnOrbit(equation, cone);
+                if (onOrbit.first.empty()) vanishes = true;
+                else differences.push_back(onOrbit.Difference());
+            }
+            for (size_t i = 0; i < entries.size(); i += columns)
+            {
+                Monomials sum;
+                bool zero = true;
+                for (size_t j = 0; j < columns; ++j)
+                {
+                    if (!(chosen >> kind[j] & 1) || entries[i+j].empty()) continue;
+                    zero = false;
+                    const Monomials onOrbit = OnOrbit(entries[i+j], cone);
+                    if (!onOrbit.first.empty()) sum.Add(onOrbit.Times(n + j, n + columns));
+                }
+                if (!sum.first.empty()) differences.push_back(sum.Difference());
+                else if (!zero) vanishes = true;
+            }
+            if (AreIndependent(differences)) return true;
+
+            // If this holds on an orbit where the same polynomials vanish as on
+            // the largest one, it also holds on the largest one.
+            if (!vanishes) continue;
+            for (size_t i : List(cone))
+            {
+                Spend(100);
+                const uint64_t face = cone & ~(uint64_t(1) << i);
+                if (seen.insert(face).second) todo.push_back(face);
+            }
+        }
+    }
+    return false;
+}
+
+CGeometry::CGeometry(const CInternalData &data, const vector<Charges> &charges, const Dimensions &known)
+    : id(data), dimensions(known), n(data.GetNumCoordinates()), r(data.GetNumGLSMch()), dimX(data.GetDimension()),
+      equivariant(!charges.empty() && charges[0].size() > r)
 {
     try
     {
         FindCones(0, 0);
-        for (uint64_t cone : cones) CheckMaximalCone(cone);
+        for (const auto &cone : cones) CheckMultiplicity(cone);
         for (int64_t p : primes)
             if (RankOfCharges(id.GetCompleteUnion(), p) < r)
                 throw NotChecked("the charges of the coordinates only generate a sublattice, for example multiples of " + to_string(p));
-        for (size_t a = 0; a < equations.size(); ++a)
-        {
-            if (basePointFree[a]) continue;
-            polynomials[a].clear();
-            FindMonomials(a, numMonomials[a]);
-        }
+        equations = Choose(charges, basePoints);
         CheckOrbits();
     }
     catch (const NotChecked &e)
@@ -521,13 +639,13 @@ void CGeometry::PrintWarnings() const
         WARN_OUT("The charges of the coordinates other than " << id.Int64ToCoordProduct(singularX) << " only generate a sublattice. The "
                  "results are those of an orbifold with a group that fixes all points at " << where(singularX) << ".");
     else if (singularX != NONE)
-        WARN_OUT("The ambient space is singular at " << where(singularX) << (equations.empty() ? "" : ", and S contains such points")
+        WARN_OUT("The ambient space is singular at " << where(singularX) << (id.GetEquations().empty() ? "" : ", and S contains such points")
                  << ". The results are those of the singular space without a resolution.");
     if (singular != NONE && excess == NONE && needsSmooth)
         WARN_OUT("S is singular at " << where(singular) << " for all equations with " << given << ". The results for the tangent bundle, "
                  "its dual, powers and endomorphisms and for Hodge numbers are only valid for a smooth S.");
     if (!notChecked.empty())
         WARN_OUT("The program did not completely check that "
-                 << (equations.empty() ? "the ambient space is smooth" : needsSmooth ? "S is a smooth complete intersection" :
+                 << (id.GetEquations().empty() ? "the ambient space is smooth" : needsSmooth ? "S is a smooth complete intersection" :
                      "S is a complete intersection") << ", because " << notChecked << ".");
 }

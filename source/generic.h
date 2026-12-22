@@ -44,9 +44,6 @@ class CGeneric
     // calculation, and domain_error if there is no such bundle.
     std::vector<uint64_t> Dimensions(CInternalData::BundleType type, size_t power, const Charges &twist);
 
-    // Whether the last call found no sign of a singular S or of maps that do not define a bundle
-    bool WasTested() const { return tested; }
-
   private:
     typedef std::vector<int32_t> Exponents;
     typedef std::vector<uint64_t> Vector;      // modulo the prime
@@ -133,7 +130,6 @@ class CGeneric
     const Charges canonical;
     const bool equivariant;
     std::map<Charges, LineBundle> bundles;
-    bool tested = true;
 
     // These depend on the prime.
     uint64_t prime, random, steps;
@@ -157,9 +153,6 @@ class CGeneric
 
     size_t AddRandomPolynomial(const Charges &charges);
     size_t AddDerivative(size_t polynomial, size_t coordinate);
-    void   RequirePolynomials(const Charges &charges);
-    bool   HasBasePoints(const Polynomial &polynomial);
-    void   TestBundle(const Module &module);
     Module Bundle();
     Module Dual(const Module &a) const;
     Module Product(const Module &a, const Module &b) const;

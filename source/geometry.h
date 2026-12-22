@@ -2,9 +2,11 @@
 #ifndef INC_GEOMETRY_H
 #define INC_GEOMETRY_H
 
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,13 +22,42 @@
 // combinations of their differences. General polynomials have a common zero on a
 // torus if and only if there is one such combination for each of them so that
 // these are linearly independent (Bernstein 1975). Random combinations modulo a
-// large prime decide this. The probability of an error is about 10^-8 for each
-// orbit, and the result is the same for each run.
+// large prime decide this. If they are independent, this is certain. Otherwise the
+// probability of an error is about 10^-8 for each orbit. The result is the same for
+// each run.
 class CGeometry
 {
+  public:
+    typedef std::vector<int32_t> Charges;
+    // Of the cohomology groups of line bundles on X
+    typedef std::map<Charges, std::vector<uint64_t> > Dimensions;
+
+    // Why there is no complete answer
+    struct NotChecked : std::runtime_error
+    {
+        using std::runtime_error::runtime_error;
+    };
+
+    // Cones with an example for each problem, or NONE
+    static const uint64_t NONE = ~uint64_t(0);
+    uint64_t excess = NONE, singular = NONE, singularX = NONE;
+    bool empty = false;
+    std::string notChecked;
+
+    // The dimensions are only used for the numbers of monomials. The charges can
+    // be followed by the characters of the actions.
+    CGeometry(const CInternalData &data, const std::vector<Charges> &charges, const Dimensions &dimensions);
+    void PrintWarnings() const;
+
+    // Whether a general map between these sums of line bundles does not have the full
+    // rank at some point of S. If so, the same holds for all maps with polynomials as
+    // entries, as those without such points are an open set. Can throw NotChecked.
+    bool IsDegenerate(const std::vector<Charges> &from, const std::vector<Charges> &to);
+
+  private:
     typedef std::vector<int64_t> Vector;
 
-    // The monomials of a polynomial, of which only the differences of the
+    // Some monomials of a polynomial, of which only the differences of the
     // exponents matter: one of them and a random linear combination of all.
     struct Monomials
     {
@@ -34,10 +65,19 @@ class CGeometry
         int64_t weight = 0;
 
         void Add(const Monomials &other);
+        Monomials Times(size_t variable, size_t size) const;
         Vector Difference() const;
     };
     // By the coordinates in a monomial and those with the exponent one
-    typedef std::map<std::pair<uint64_t, uint64_t>, Monomials> Polynomial;
+    typedef std::vector<std::pair<std::pair<uint64_t, uint64_t>, Monomials> > Polynomial;
+
+    struct MaximalCone
+    {
+        uint64_t coordinates;
+        std::vector<size_t> outside;            // the other coordinates
+        std::vector<Vector> inverse;            // of the matrix of their charges, modulo a large prime
+        int64_t multiplicity;                   // the size of its determinant
+    };
 
     // The inequality a.y <= bound for the exponents y of the coordinates in a
     // cone. The origin counts from which inequalities it was derived.
@@ -54,18 +94,16 @@ class CGeometry
     };
 
     const CInternalData &id;
-    const bool equivariant;                     // the equations have the characters of the actions
-    const std::vector<std::vector<int32_t> > &equations;
+    const Dimensions &dimensions;
     const size_t n, r, dimX;                    // numbers of coordinates and charges
+    const bool equivariant;                     // the equations have the characters of the actions
     uint64_t work = 0;
     std::mt19937_64 random;
 
-    std::vector<uint64_t> cones, todo;          // maximal cones, and those that need a closer look
+    std::vector<MaximalCone> cones;
     std::set<int64_t> primes;                   // of the multiplicities
-    uint64_t bestCone = 0;                      // of the smallest multiplicity
-    int64_t bestMultiplicity = 0;
-    std::vector<Polynomial> polynomials;
-    std::vector<bool> basePointFree;
+    std::vector<Polynomial> equations;
+    std::set<uint64_t> basePoints;              // maximal cones where an equation vanishes at the fixed point
 
     void Spend(uint64_t count, uint64_t each = 1);
     size_t Eliminate(std::vector<Vector> &rows, size_t columns, int64_t p, int64_t &determinant);
@@ -75,22 +113,14 @@ class CGeometry
     int64_t Charge(size_t coordinate, size_t j) const { return id.GetInternalCoordData()[coordinate].GLSMch.x[j]; }
 
     void FindCones(uint64_t outside, uint64_t excluded);
-    void CheckMaximalCone(uint64_t cone);
-    bool HasCharacters(size_t equation, const Vector &exponents) const;
-    void AddMonomial(size_t equation, const Vector &exponents);
-    void FindMonomials(size_t equation, uint64_t expected);
+    void CheckMultiplicity(const MaximalCone &cone);
+    Vector Solve(const MaximalCone &cone, const Vector &right);
+    bool HasCharacters(const Charges &charges, const Vector &exponents) const;
+    Vector FindMonomial(const MaximalCone &cone, const Charges &charges);
+    void FindMonomials(const Charges &charges, const std::function<void(const Vector &)> &add);
+    std::vector<Polynomial> Choose(const std::vector<Charges> &charges, std::set<uint64_t> &vanishing);
+    Monomials OnOrbit(const Polynomial &polynomial, uint64_t cone);
     void CheckOrbits();
-
-  public:
-    // Cones with an example for each problem, or NONE
-    static const uint64_t NONE = ~uint64_t(0);
-    uint64_t excess = NONE, singular = NONE, singularX = NONE;
-    bool empty = false;
-    std::string notChecked;                     // why, if there is no complete answer
-
-    // The numbers of monomials of the equations are known already.
-    CGeometry(const CInternalData &data, const std::vector<uint64_t> &numMonomials, bool withAction);
-    void PrintWarnings() const;
 };
 
 #endif

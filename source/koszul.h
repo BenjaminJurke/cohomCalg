@@ -8,6 +8,7 @@
 #include <tuple>
 #include <vector>
 #include "exactseq.h"
+#include "geometry.h"
 #include "iohandler.h"
 
 // Cohomology of bundles on the common zero locus S of sections of line
@@ -37,6 +38,13 @@ class CKoszul
     {
         std::vector<Charges> N, M;
         uint64_t r;
+    };
+
+    // Between sums of line bundles
+    struct Map
+    {
+        std::string name;
+        std::vector<Charges> from, to;
     };
 
     enum Kind { LINE, SUM_E, SUM_E_DUAL, BUNDLE, BUNDLE_DUAL, POWER_E_DUAL, POWER_DUAL };
@@ -83,6 +91,9 @@ class CKoszul
     const Cohomology &Get(Kind kind, const Charges &twist, size_t power = 0);
     Cohomology Compute(Kind kind, const Charges &twist, size_t power);
     void       CheckMonad();
+    std::vector<Map> Maps() const;
+    bool       HasOtherSections(const Map &map);
+    bool       CheckMaps(CGeometry &geometry);
     Result     Describe(std::vector<Cohomology> rows, const std::string &name);
     std::vector<Cohomology> HodgeNumbers(size_t rows, const Charges &character);
     Cohomology Endomorphisms(bool simple, const Charges &character, bool withDual);
@@ -90,7 +101,8 @@ class CKoszul
     std::string UseGeneralEquations(const CInternalData::BundleRequest &request, const std::vector<Cohomology> &rows,
                                     const CMonomialsList &ml);
 
-    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml);
+    // The assumption is something that was not checked and that general equations need.
+    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const std::string &assumption);
 
   public:
     static bool ComputeAll(const CInternalData &id, const CMonomialsList &ml, std::vector<Result> &out);
