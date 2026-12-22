@@ -36,6 +36,12 @@ using namespace std;
 // whitespaces, i.e. spaces, tabs, newline and carriage returns
 #define IS_WHITESPACE(__x_)  ((__x_ == ' ') || (__x_ == '\t') || (__x_ == '\n') || (__x_ == '\r'))
 
+// The C library does not define these functions for negative values, which a char can have in
+// non-ASCII text. The debug library of Visual C++ ends the program for them.
+#define IS_ALPHA(__x_)  isalpha((unsigned char) (__x_))
+#define IS_DIGIT(__x_)  isdigit((unsigned char) (__x_))
+#define IS_ALNUM(__x_)  isalnum((unsigned char) (__x_))
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -165,10 +171,10 @@ bool CTokenizer::ReadWord()
        characters not starting with a number. */
 
     // Determine the length of the alphanumeric sequence
-    if (!isalpha(pCurChar[0]))
+    if (!IS_ALPHA(pCurChar[0]))
         return false;
     ptrdiff_t len=1;
-    while (isalnum(pCurChar[len]))
+    while (IS_ALNUM(pCurChar[len]))
         len++;
 
     // Create a duplicate of the WORD token string
@@ -282,9 +288,9 @@ bool CTokenizer::ReadNextToken()
     // Then we read the next token
     if (pCurChar[0] == '"')
         return ReadString();
-    if (isdigit(pCurChar[0]) || ((pCurChar[0] == '-') && isdigit(pCurChar[1])))
+    if (IS_DIGIT(pCurChar[0]) || ((pCurChar[0] == '-') && IS_DIGIT(pCurChar[1])))
         return ReadInteger();
-    if (isalpha(pCurChar[0]))
+    if (IS_ALPHA(pCurChar[0]))
         return ReadWord();
 
     // Note that the ReadSymbol must come last, because everything can be interpreted as an

@@ -10,6 +10,7 @@
 *.ipch
 
 .vs/
+*.vcxproj.user
 /build/
 /bin/cohomcalg
 /bin/cohomcalg.exe

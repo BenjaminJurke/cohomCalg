@@ -150,6 +150,31 @@ jobs:
       - name: Build and test with Clang
         run: make -j4 sanitize CC=clang CXX=clang++ SANITIZE="${{ matrix.sanitize }}"
 
+  # This job checks the Visual Studio project. A release does not depend on it, because the
+  # published Windows archive comes from the MinGW-w64 build above.
+  msvc:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: Build and test with Visual Studio
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build with MSBuild
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $tools = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+          $msbuild = & $vswhere -latest -products * -requires $tools -find 'MSBuild\**\Bin\MSBuild.exe' |
+            Select-Object -First 1
+          & $msbuild projects\msvc17\cohomCalg.sln /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=x64
+
+      - name: Run the regression tests
+        shell: pwsh
+        run: python tests\regression.py -v
+
   release:
     name: Publish GitHub release
     needs: [build, manual, sanitizers]

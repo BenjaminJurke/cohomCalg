@@ -80,6 +80,8 @@ make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" PYTHON=python test
 ./bin/cohomcalg.exe bin/CP2.in
 ```
 
+Visual Studio 2022 or newer with the *Desktop development with C++* workload can also build the program from [projects/msvc17/cohomCalg.sln](projects/msvc17/cohomCalg.sln). The project only supports x64. Debug and Release both write `bin\cohomcalg.exe`, so rebuild the solution after switching between them, and then run `python tests\regression.py -v`. GitHub Actions tests the Release configuration as well, but the published Windows archive contains the MinGW-w64 build.
+
 Run `make clean` before changing compilers or build flags. `make sanitize` runs the tests with AddressSanitizer and UndefinedBehaviorSanitizer, or with ThreadSanitizer if `SANITIZE=thread` is set, and leaves the normal build in place. The [GitHub Actions workflow](.github/workflows/build.yml) shows how to reproduce the standalone builds.
 
 ## Building the manual

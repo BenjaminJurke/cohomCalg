@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="..\..\source\iohandler.cpp">
       <Filter>Source files</Filter>
@@ -172,7 +172,7 @@
       <Filter>Source files\polylib_mod</Filter>
     </ClInclude>
     <ClInclude Include="resource.h">
-      <Filter>Source files\polylib_mod</Filter>
+      <Filter>Resource files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\polylib_mod\polylib\SolveDio.h">
       <Filter>Source files\polylib_mod</Filter>
@@ -202,15 +202,18 @@
     <Filter Include="Source files\polylib_mod">
       <UniqueIdentifier>{e6e5ab04-9bcc-4fc2-9287-894ad25645e4}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Resource files">
+      <UniqueIdentifier>{5d0ff4a9-6e0c-4b8b-a6f4-3b0c5b8f7d21}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="cohomCalg.rc">
-      <Filter>Source files\polylib_mod</Filter>
+      <Filter>Resource files</Filter>
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
     <Image Include="..\Lightbulb.ico">
-      <Filter>Source files\polylib_mod</Filter>
+      <Filter>Resource files</Filter>
     </Image>
   </ItemGroup>
 </Project>

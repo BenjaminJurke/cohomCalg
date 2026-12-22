@@ -19,44 +19,13 @@
 #define INC_PLATFORM_H
 
 
-// NOTE: I've only checked this code on MSVS2010 and Ubuntu/gcc.
-
-
-// We define the command save_sprintf which is the ordinary sprintf string formatting command
+// We define the command safe_sprintf which is the ordinary sprintf string formatting command
 // but with an additional buffer length check which avoids the buffer overflow errors / security leaks
-// quite a number of C/C++ programs suffer from.
-//
-// Following the C99 standard, a new function snprintf was introduced to take care of this issue.
-// However, for god-knows-why Microsoft decided to use a different name, so we are using a define to
-// allow for further ingenious cross-platform problems with this...
-//
-// NOTE: You still have to include <cstring> to use this function...
+// quite a number of C/C++ programs suffer from. Output that does not fit is cut off. The sprintf_s
+// function of Visual C++ is no replacement, because it ends the program in this case.
 
-#if defined(_MSC_VER)                   // MS compiler (Windows)
-    #define safe_sprintf sprintf_s
-
-    #define WIN32_LEAN_AND_MEAN
-	#include <Windows.h>
-	inline void SleepMilliSec(unsigned long ulMilliseconds)
-	{
-		Sleep(ulMilliseconds);
-	}
-
-#elif defined (__GNUC__)                // gcc compiler (Unix/Linux/MacOS)
-
-    #define safe_sprintf snprintf
-    #include <time.h>
-    inline void SleepMilliSec(unsigned long ulMilliseconds)
-    {
-        struct timespec req = {0};
-        req.tv_sec = 0;
-        req.tv_nsec = ulMilliseconds * 1000000L;
-        nanosleep(&req, (struct timespec *) NULL);
-    }
-
-#else
-    #error Unrecognized compiler.
-#endif
+#include <cstdio>
+#define safe_sprintf snprintf
 
 
 // Next we have a couple of platform variables, which are just for convenience output

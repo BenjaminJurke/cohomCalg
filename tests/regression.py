@@ -303,6 +303,21 @@ ambientcohom O(0,0,0);
         # A comma before the closing bracket remains valid.
         self.assertEqual(self.dimensions(vertices + "srideal [a*b,];\n" + request), [[1, 0]])
 
+    def test_non_ascii_name(self):
+        # The bytes of such a character are negative on most platforms.
+        request = " | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(0);\n"
+        for name in ("\xe4", "a\xe4"):
+            with self.subTest(name=name):
+                result = self.invoke("vertex " + name + request, "--integrated", "--nomonomfile")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout, '{False,"Invalid input data"}')
+
+    def test_long_names(self):
+        # These names do not fit into the buffer for the input summary, which cuts them off.
+        a, b = "a" * 2000, "b" * 2000
+        source = f"vertex {a} | GLSM: (1);\nvertex {b} | GLSM: (1);\nsrideal [{a}*{b}];\nambientcohom O(-2);\n"
+        self.assertRegex(self.compute(source, "--nomonomfile").stdout, r"dim H\^i.*= \(\s*0,\s*1\s*\)")
+
     def test_integer_range(self):
         # The musl release builds used to keep the lowest 64 bits, so that the
         # first value became 1. Other builds stopped without any message.
