@@ -75,7 +75,7 @@
       block(above: 14pt, below: 4pt, eyebrow(section))
       prev = section
     }
-    block(width: 100%, above: 0pt, below: 0pt, inset: (y: 3.9pt),
+    block(width: 100%, above: 0pt, below: 0pt, inset: (y: 3.35pt),
       link(loc)[#text(fill: ink, size: 12.5pt, topic.body)
         #box(width: 1fr, inset: (x: 8pt), line(length: 100%, stroke: (thickness: 0.6pt, paint: hair, dash: "dotted")))
         #text(size: 11.5pt, weight: "semibold", number-width: "tabular", fill: teal, folio(loc.page()))])

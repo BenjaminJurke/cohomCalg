@@ -65,7 +65,7 @@ The program accepts divisor classes without checking the Cartier condition. On t
 
 # Project history
 
-The algorithm for the computation of sheaf cohomologies for line bundles on toric varieties presented in [arXiv:1003.5217 [hep-th]](http://arxiv.org/abs/1003.5217) *"Cohomology of Line Bundles: A Computational Algorithm"* has been implemented in a convenient and high-performance C/C++ application called **cohomCalg**. The **cohomCalg Koszul** extension by Thorsten Rahn, a [notebook for Mathematica](old/cohomCalg%20Koszul%20extension%20v0.3.nb), added hypersurfaces and complete intersections, following the material presented in [arXiv:1010.3717 [hep-th]](http://arxiv.org/abs/1010.3717). Since v0.50 the program computes these itself. The notebook is kept in `old/`, needs Mathematica and is no longer developed. The manual of v0.42 on [GitHub Releases](https://github.com/BenjaminJurke/cohomCalg/releases) documents it.
+The algorithm for the computation of sheaf cohomologies for line bundles on toric varieties presented in [arXiv:1003.5217 [hep-th]](http://arxiv.org/abs/1003.5217) *"Cohomology of Line Bundles: A Computational Algorithm"* has been implemented in a convenient and high-performance C/C++ application called **cohomCalg**. The **cohomCalg Koszul** extension by Thorsten Rahn, a [notebook for Mathematica](bin/cohomCalg%20Koszul%20extension%20v0.3.nb), added hypersurfaces and complete intersections, following the material presented in [arXiv:1010.3717 [hep-th]](http://arxiv.org/abs/1010.3717). Since v0.50 the program computes these itself. The notebook still works with the current program but is no longer needed. The manual shows the statements that replace its functions.
 
 About three months after the initial conjecture's preprint release, a proof of the algorithm was presented in [arXiv:1006.2392 [hep-th]](http://arxiv.org/abs/1006.2392), which also clarifies much of the underlying mathematical structures. At the same time an independent proof was developed in [arXiv:1006.0780 [math.AG]](http://arxiv.org/abs/1006.0780) - published in fact a few days earlier - which utilized alternative methods. 
 
@@ -73,7 +73,7 @@ The [full background story](https://benjaminjurke.com/academia-and-research/coho
 
 # Documentation
 
-Look for **`cohomcalg-manual.pdf`** alongside the platform archives on [GitHub Releases](https://github.com/BenjaminJurke/cohomCalg/releases), or get the `cohomcalg-manual` artifact from a successful [workflow run](https://github.com/BenjaminJurke/cohomCalg/actions/workflows/build.yml). The illustrated manual covers input and output, bundles on complete intersections, the mathematics and changes since v0.32. The test suite runs its commands for bundles together with the [example inputs](bin/).
+Look for **`cohomcalg-manual.pdf`** alongside the platform archives on [GitHub Releases](https://github.com/BenjaminJurke/cohomCalg/releases), or get the `cohomcalg-manual` artifact from a successful [workflow run](https://github.com/BenjaminJurke/cohomCalg/actions/workflows/build.yml). The illustrated manual covers input and output, bundles on complete intersections, the mathematics and a detailed changelog. The test suite runs its commands for bundles together with the [example inputs](bin/).
 
 The [Typst manual](manual/manual.typ) is the maintained edition. The [2017 PDF](manual.pdf) and [LaTeX source](manual/latex_source/) document v0.32.
 
@@ -115,24 +115,13 @@ Pull requests, pushes to `master` and manual runs build and test all six targets
 
 # Changelog
 
-* **v0.50** (in development)
-  * The program computes bundles on complete intersections itself and no longer needs Mathematica for this. New statements: `subvariety`, `monad`, `action`, `cohom` and `equivariantcohom`.
-  * It warns if the subvariety is empty, singular or not a complete intersection for general equations, and if the charges of a monad do not belong to a bundle.
-  * With the word `generic` behind the bundle, as in `cohom EndTangent generic;`, the program computes the dimensions that the exact sequences leave open. It chooses random coefficients modulo two primes, so that the result holds for general equations and maps, as far as they are polynomials in the coordinates.
-  * The manual describes the new statements. `Quintic.in` now contains the quintic itself, and `WCP111113.in` and `Fourfold.in` are new examples. The [Mathematica Koszul extension](old/cohomCalg%20Koszul%20extension%20v0.3.nb) moved from `bin/` to `old/`.
-* **v0.42** (December 2026)
-  * Large fans, products, batches and degrees are much faster. The solver splits the Stanley–Reisner ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula. Results of a batch no longer store data of supports that do not contribute.
-  * The new option `--threads=N` computes up to `N` requests at the same time. Timings now show the elapsed time instead of the processor time.
-  * Fixed the Linux release builds silently reducing integers beyond 64 bits, so that `O(18446744073709551617)` computed `O(1)`. Such integers and unterminated strings are now syntax errors on every platform.
-  * A `monomialfile` statement no longer overwrites a file that is not a monomial file. A file whose entries do not fit the independent parts of the ideal is recomputed. No file is written for more than 100,000 combinations of independent parts if the calculation takes fewer steps, because reading the file would take longer.
-  * Skewed bases of the GLSM charges and charges without a coefficient of ±1 rarely lead to overflow now. For classes without any monomial, even with negative exponents, large charges now rarely lead to an error instead of zeros. An ideal that does not belong to a complete fan gives a clear error.
-  * Counts beyond 64 bits in PolyLib could be returned modulo 2^64 without a message. Arithmetic overflow in PolyLib now ends with an error message instead of aborting, and so does running out of memory in the solver itself. With `--integrated`, invalid options and missing input files also produce a `{False,...}` reply.
-  * The `--maxverts`, `--maxsrgens` and `--maxcohoms` options reject values such as `12.5`. Syntax errors in commands of several lines show the line with the error. `--help` returns the exit code 0.
-  * The [Mathematica Koszul extension](old/cohomCalg%20Koszul%20extension%20v0.3.nb) gives correct results for equivariant line bundles, for several monad bundles, for endomorphism bundles on spaces with a nontrivial canonical class and for line bundles that it confused with earlier results. It ignores `"Calabi-Yau"` for spaces with holomorphic forms in between, such as an abelian surface, and rejects actions that permute coordinates. The monad example now uses charges for which the bundle exists. Requests with four options or with `"Terminal"` now return their result. An invalid geometry, complete intersection or number of line bundle charges stops the calculation, and other error replies of the program are shown.
-  * Added standalone builds for Linux on RISC-V and for macOS on Apple silicon and Intel. The Visual Studio project supports current versions. The tests also run with sanitizers.
-* **v0.41** (December 2026) Fixed two aborts on malformed input, which is now reported as a syntax error: an unknown command at the start of the input, and input ending inside an `srideal` list. Fixed the syntax error excerpt reading past the end of the input. The `srideal` list now requires a closing bracket and `*` between coordinate names. Fixed `--maxcohoms` rejecting values above 64 instead of 1,024, and the duplicate coordinate error not showing the name. Added the illustrated Typst manual to the release files.
-* **v0.40** (December 2026) Replaced exhaustive subset traversal with sparse union counts, added induced fan homology and accelerated integer point counting. Preserved v0.33 cache and output formats.
-* **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.
+The manual contains a [detailed changelog](#documentation) since v0.33.
+
+* **v0.50** (December 23, 2026): Bundles on complete intersections without Mathematica, group actions, dimensions for general equations, checks of the geometry.
+* **v0.42** (December 22, 2026): Much faster for large fans, products and degrees, `--threads` option, corrections of the Koszul extension, RISC-V and macOS builds.
+* **v0.41** (December 17, 2026): Fixed crashes on malformed input, stricter syntax checks, new illustrated manual.
+* **v0.40** (December 16, 2026): New solver for large Stanley–Reisner ideals, faster counting of monomials.
+* **v0.33** (December 15, 2026): Fixed missing cohomology groups and counts above 32 bits, PolyLib 6.01, standalone builds for Linux and Windows.
 * **v0.32** (December 26, 2017): Replaced TinyThread++ by C++11 std::thread, Intel C++ 18.0 Windows binaries.
 * **v0.31d** (January 16, 2017): Several minor updates and corrections.
 * **v0.31c** (January 14, 2017): Minor update due to GCC 6.2 compatibility issues, recompiled Windows binaries.

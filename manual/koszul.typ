@@ -317,6 +317,88 @@ The character is $omega^(p_2+p_6)$. All six terms have the denominator variables
 Each character occurs four times, as in equation 134 of the paper.
 
 #pagebreak()
+= Example: an SO(10) model <heterotic>
+#lead[In the heterotic string, a bundle $V$ of rank four with trivial determinant on a Calabi–Yau threefold breaks one $E_8$ to $"SO"(10)$. The cohomology of $V$ and its powers counts the matter fields.]
+
+Let $V$ be the kernel of a map $cal(O)_S (1)^8 arrow.r cal(O)_S (2)^4$ on the quintic. Its rank is $8-4=4$ and its first Chern class $8-2 dot 4=0$.
+```run
+./cohomcalg --in="monad [(1),(1),(1),(1),(1),(1),(1),(1)],
+  [(2),(2),(2),(2)], 0;
+  cohom Monad generic; cohom Lambda2Monad generic;
+  cohom EndMonad generic;" examples/Quintic.in
+```
+```output
+    dim H^i(S; Monad) = (0, 20, 0, 0)
+```
+```output
+    dim H^i(S; Lambda2Monad) = (0, 0, 0, 0)
+```
+```output
+    dim H^i(S; EndMonad) = (1, 81, 81, 1)
+```
+Each result has the additional line that it holds for general equations and maps.
+
+== Read the spectrum
+#tab((1.25fr, 1.6fr, 0.8fr), ([Field], [Cohomology], [Number]),
+  [Families $bold(16)$], [$H^1 (V)$], [20],
+  [Antifamilies $overline(bold(16))$], [$H^1 (V^*)$, dual to $H^2 (V)$], [0],
+  [Higgs fields $bold(10)$], [$H^1 (Lambda^2 V)$], [0],
+  [Bundle moduli], [$H^1 (op("End") V)$], [81],
+)
+The difference of the first two numbers is the index, which the charges alone determine. The other numbers can depend on the maps.
+
+== What general maps hide
+Without `generic` the same request for $Lambda^2 V$ gives a range.
+```run
+./cohomcalg --in="monad [(1),(1),(1),(1),(1),(1),(1),(1)],
+  [(2),(2),(2),(2)], 0; cohom Lambda2Monad;" examples/Quintic.in
+```
+```output
+    dim H^i(S; Lambda2Monad) = (0, a1, a1, 0)
+        0 <= a1 <= 700
+```
+Hence a model with Higgs fields in the $bold(10)$ is not excluded, but it needs special maps. The number $h^0 (op("End") V)=1$ says that $V$ is simple. This is necessary for a stable bundle but does not prove the stability.
+
+#pagebreak()
+= Example: divisors of a threefold <divisors>
+#lead[A divisor $D$ of a Calabi–Yau threefold is a complete intersection with one more equation. The numbers $h^i (cal(O)_D)$ decide which effects a brane on $D$ can cause.]
+
+The resolved space $PP^4_(1,1,1,6,9)$ contains an elliptic Calabi–Yau threefold over $PP^2$ with an equation of the class $(6,0)$. Save it with the divisor $z=0$ as `section.in`.
+```input
+vertex x  | GLSM: (2,0);    vertex y  | GLSM: (3,0);
+vertex z  | GLSM: (1,-3);   vertex u1 | GLSM: (0,1);
+vertex u2 | GLSM: (0,1);    vertex u3 | GLSM: (0,1);
+srideal [x*y*z, u1*u2*u3];
+subvariety [(6,0), (1,-3)];
+cohom HodgeDiamond;
+```
+```output
+        1  0  0
+        0  1  0
+        0  0  1
+        Euler characteristic 3
+```
+These are the Hodge numbers of $PP^2$. The first row contains $h^i (cal(O)_D) = (1,0,0)$. Such a divisor has no deformations, and an instanton on it can contribute to the superpotential.
+
+== A divisor that moves
+Replace the second equation by the class $(0,1)$ of $u_1=0$.
+```input
+vertex x  | GLSM: (2,0);    vertex y  | GLSM: (3,0);
+vertex z  | GLSM: (1,-3);   vertex u1 | GLSM: (0,1);
+vertex u2 | GLSM: (0,1);    vertex u3 | GLSM: (0,1);
+srideal [x*y*z, u1*u2*u3];
+subvariety [(6,0), (0,1)];
+cohom HodgeDiamond;
+```
+```output
+        1  0  2
+        0  30  0
+        2  0  1
+        Euler characteristic 36
+```
+Now $h^2 (cal(O)_D)=2$. By Serre duality this is the number of deformations of $D$ in the threefold, here the lines in $PP^2$ over which $D$ lies. For the threefold itself, `subvariety [(6,0)];` gives $h^(1,1)=2$ and $h^(2,1)=272$.
+
+#pagebreak()
 = Check the geometry <geometry>
 #lead[The sequences assume that $S$ is a complete intersection, and the tangent bundle also needs a smooth $S$. The program tests both for general equations with the given charges and prints a warning if they fail.]
 
@@ -401,12 +483,34 @@ A range contains the parameter, the smallest and the largest value. The largest 
 ```
 Errors in the input or in an `ambientcohom` request still produce the single reply on #see(<output>).
 
-== The former Mathematica notebook <notebook>
-Thorsten Rahn wrote the cohomCalg Koszul extension for Mathematica in 2010 and 2011. It introduced the calculation with exact sequences that the program now contains. The notebook is kept as `old/cohomCalg Koszul extension v0.3.nb` in the source tree. It needs Mathematica and is no longer developed. The manual of v0.42 on #link(repo + "/releases")[GitHub Releases] documents it. These statements replace its bundle types.
-#tab((1.35fr, 1.8fr), ([Type in the notebook], [Statement]),
+#pagebreak()
+= The Mathematica notebook <notebook>
+#lead[Thorsten Rahn wrote the cohomCalg Koszul extension for Mathematica in 2010 and 2011. It introduced the calculation with exact sequences that the program now contains.]
+
+The notebook is no longer needed, because `cohom` and `equivariantcohom` compute all its bundles. It remains in the source tree as `bin/cohomCalg Koszul extension v0.3.nb` and still works with this version of the program. Use it if you have older calculations, or to display the single exact sequences.
+
+== From the notebook to the statements
+`ci` stands for the list of the equations. In the program, the statement `subvariety` contains it.
+#tab((1.45fr, 1.6fr), ([Type in the notebook], [Statement]),
   [`"LineBundle"`], [`cohom O(2,8);`],
+  [`"TangentBundle"`, `"CotangentBundle"`], [`cohom Tangent;` `cohom Cotangent;`],
   [`"Lambda2CotangentBundle"`], [`cohom Lambda2Cotangent;`],
+  [`"HodgeDiamond"`], [`cohom HodgeDiamond;`],
+  [`"EndTangentBundle"`], [`cohom EndTangent simple;`],
+  [`"MonadBundle"`], [`monad` and `cohom Monad;`],
+  [`"Lambda1DualMonadBundle"`], [`cohom DualMonad;`],
   [`"Lambda2DualMonadBundle"`], [`cohom Lambda2DualMonad;`],
+  [`"EndMonadBundle"`], [`cohom EndMonad simple;`],
   [`"ExactMonadBundle"`], [`cohom Monad;` for a `monad` with $r=0$],
+  [`"Lambda2ExactMonadBundle"`], [`cohom Lambda2Monad;` with $r=0$],
   [`"EquivariantLineBundle"`], [`action` and `equivariantcohom O(5,3);`],
 )
+The program finds the consequences of a trivial canonical class itself, so that there is no option `"Calabi-Yau"`. Instead of `"Stable"` there is only the word `simple` for endomorphisms.
+
+== Run the notebook
+Copy the notebook beside the executable. In its first cell, set the name of the executable to `"./cohomcalg"`, or to `"cohomcalg.exe"` on Windows. Evaluate this cell and then a calculation, here the line bundle $cal(O)_S (2)$ on the quintic.
+```
+p4 = {{a,b,c,d,e}, {{a,b,c,d,e}}, {{1},{1},{1},{1},{1}}};
+CohomologyOf["LineBundle", p4, {{{5}},{2}}, "Verbose-1"]
+```
+The result is `{15,0,0,0}`. The manual of v0.42 on #link(repo + "/releases")[GitHub Releases] describes all arguments and options.

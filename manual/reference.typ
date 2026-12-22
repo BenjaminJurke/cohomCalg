@@ -41,25 +41,54 @@ Run `make clean` before changing compilers or build flags.
 #note[Build this manual.][From the same source tree use `make manual` with Typst 0.15.1. The output is `dist/cohomcalg-manual.pdf`. With the veraPDF command line program installed, `make check-manual` builds and validates the PDF/A-2u file.]
 
 #pagebreak()
-= Versions and verification <versions>
-#lead[cohomCalg, pronounced “cohom-calc”, began as a Mathematica script. The C++ program and the Koszul extension followed in the same year.]
+= Changelog <changelog>
+#lead[cohomCalg, pronounced “cohom-calc”, began as a Mathematica script in 2010. The C++ program and the Koszul extension followed in the same year.]
 
-#tab((0.93fr, 2.85fr), ([Milestone], [Change]),
-  [v0.04 · Mar 2010], [First public Mathematica script, now in `old/`.],
-  [v0.11 · May 2010], [First public C++ implementation.],
-  [v0.12–0.13 · 2010], [Maintenance updates and the compact integration interface.],
-  [v0.21 · Oct 2010], [Mathematica Koszul extension.],
-  [v0.31 · May 2011], [Multicore traversal and additional bundle routines.],
+== v0.50 · 23 December 2026
+- The program computes bundles on complete intersections itself, see #see(<bundles>). The new statements are `subvariety`, `monad`, `action`, `cohom` and `equivariantcohom`.
+- The word `generic` asks for the dimensions for general equations, where the exact sequences leave them open. The word `simple` states that a bundle is simple.
+- The geometry is checked. There are warnings or errors if $S$ is empty, singular or not a complete intersection, and if no bundle belongs to the charges of a monad.
+- If a single bundle request fails, the results of the others are still printed.
+- `Quintic.in` contains the quintic itself. `WCP111113.in` and `Fourfold.in` are new examples.
+- The Koszul extension for Mathematica is no longer needed. It still works with this version, see #see(<notebook>).
+
+== v0.42 · 22 December 2026
+- Large fans, products, batches and degrees are much faster. The solver splits the Stanley–Reisner ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula.
+- The option `--threads=N` computes up to `N` requests at the same time. Timings show the elapsed time instead of the processor time.
+- The Linux builds no longer reduce integers beyond 64 bits without a message. Such integers and unterminated strings are syntax errors on every platform.
+- A `monomialfile` statement no longer overwrites a file of another kind. A file that does not fit the ideal is recomputed. No file is written if reading it would take longer than the calculation.
+- Skewed bases of the charges, charges without a coefficient of ±1 and classes without any monomial rarely lead to an overflow. An ideal that does not belong to a complete fan gives a clear error.
+- Counts beyond 64 bits and any other overflow in PolyLib end with an error message, and so does running out of memory. With `--integrated`, invalid options and missing files also produce a `{False,...}` reply.
+- `--maxverts`, `--maxsrgens` and `--maxcohoms` reject values such as `12.5`. Errors in statements of several lines show the right line. `--help` returns the exit code 0.
+- The Koszul extension gives correct results for equivariant line bundles, for several monad bundles, for endomorphisms on spaces with a nontrivial canonical class and for line bundles that it confused with earlier results. It rejects actions that permute coordinates, stops on invalid input and shows the error replies of the program.
+- There are builds for Linux on RISC-V and for macOS. The Visual Studio project supports current versions. The tests also run with sanitizers.
+
+== v0.41 · 17 December 2026
+- An unknown command at the start of the input and an input that ends inside an `srideal` list are syntax errors. They used to abort the program.
+- An `srideal` list needs its closing bracket and `*` between the names. Error excerpts end with the input. The error for a coordinate that occurs twice shows its name.
+- `--maxcohoms` accepts values up to 1,024. The illustrated manual is part of the release.
+
+== v0.40 · 16 December 2026
+- Tables of the unions of generators replace the enumeration of all subsets. The homology of the induced fan gives the multiplicities. Integer points are counted by projection.
+- The output and the intermediate files of v0.33 remain usable.
+
+== v0.33 · 15 December 2026
+- Contributions of one denominator to several degrees no longer cancel, see #see(<history>). Such cohomology groups were missing.
+- Counts above 32 bits are no longer cut off, also on Windows.
+- PolyLib 6.01 with a corrected choice of the pivot. Standalone builds for Linux and Windows.
+
+== Earlier versions
+#tab((0.93fr, 2.85fr), ([Version], [Change]),
   [v0.32 · Dec 2017], [Standard C++ threads. The LaTeX manual describes this version.],
-  [v0.33 · Dec 2026], [Signed boundaries recover all surviving degrees. Counts above 32 bits are preserved. Updated PolyLib and standalone release builds.],
-  [v0.40 · Dec 2026], [Sparse union tables, induced homology and projection with integer lifting. The v0.33 cache format remains usable.],
-  [v0.41 · Dec 2026], [Syntax errors replace two aborts on malformed input. An `srideal` list requires its closing bracket and `*` between names. `--maxcohoms` accepts values up to 1,024.],
-  [v0.42 · Dec 2026], [Much faster for large fans, products, batches and degrees. Parallel requests. Integers beyond 64 bits and PolyLib overflow are errors. `monomialfile` keeps unrelated files. Fixes in the Koszul notebook. Builds for RISC-V and macOS.],
-  [v0.50], [In development. Bundles on complete intersections with new statements in the input file, warnings about the geometry and dimensions for general equations. The Koszul notebook moves to `old/`.],
+  [v0.31 · May 2011], [Parallel calculation and additional bundles in the Koszul extension. The updates v0.31b to v0.31d are for newer compilers.],
+  [v0.21 · Oct 2010], [Koszul extension for Mathematica.],
+  [v0.12–0.13 · 2010], [Maintenance updates and the option `--integrated`.],
+  [v0.11 · May 2010], [First public C++ program.],
+  [v0.04 · Mar 2010], [First public Mathematica script, now in `old/`.],
 )
 
 == What has been checked
-The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. Since v0.50 it also runs the commands of this manual for bundles. The following independent checks were carried out. They cannot rule out errors on other inputs.
+The regression tests of the source code cover cancellation, duality, intermediate files, large counts, limits and failures. They also run the commands of this manual for bundles. The following independent checks were carried out in addition. They cannot rule out errors on other inputs.
 
 - *v0.40, revision `c8469a6`.* Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets, counted separately for each input. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
 - *v0.42.* A separate Python program computed the homology and counted the exponents of 300,507 requests on random products, blowups, bundles, weighted and other geometries. None was wrong. Of those with extreme numbers, 207 ended with an error and 28 took too long. Both complexes and v0.41 gave the same factors on random blowups.
