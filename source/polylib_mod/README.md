@@ -20,7 +20,8 @@ headers and the configuration template from `include/polylib` under
   The released 6.01 code skips nonzero pivots when eliminating variables.
 - `ehrhart.c` omits an unused Unix header, handles a failed dimension
   reduction, rejects nonpositive node sizes before allocation and skips a
-  matrix dump that corrupts `--integrated` output.
+  matrix dump that corrupts `--integrated` output. `Enumerate_NoParameters`
+  passes an overflow on to the caller instead of failing an assertion.
 - `compress_parms.c` and `matrix_permutations.c` handle missing permutations
   and release temporary matrices and permutations on success and failure.
 - `polyhedron.c` avoids passing a null buffer to `memset` for an empty

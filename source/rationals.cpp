@@ -176,6 +176,26 @@ void CCohomology::GetMathematicaCohomologiesList(const vector<CCohomology> &coho
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+// PolyLib reports arithmetic overflow with a longjmp to the last CATCH and ends the program if
+// there is none. The jump only leaves C functions here. It leaks their memory, which does not
+// matter as the calculation stops. Returns false after such an error.
+static bool EnumeratePoints(Matrix *P, Matrix *C, Enumeration *&out)
+{
+    CATCH(any_exception_error)
+    {
+        return false;
+    }
+    TRY
+    {
+        Matrix *validity = nullptr;
+        out = Ehrhart_Quick_Apx(P, C, &validity, 0);
+        Matrix_Free(validity);
+        UNCATCH(any_exception_error);
+    }
+    return true;
+}
+
+
 // General fallback for chambers where projection would require too many
 // inequalities, large intermediate values or too many integer slices.
 static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
@@ -222,11 +242,15 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
     value_set_si(C->p[0][0], 1);
     value_set_si(C->p[0][1], 1);
 
-    Matrix *validity = nullptr;
-    Enumeration *e = Ehrhart_Quick_Apx(P, C, &validity, 0);
-    Matrix_Free(validity);
+    Enumeration *e = nullptr;
+    const bool completed = EnumeratePoints(P, C, e);
     Matrix_Free(C);
     Matrix_Free(P);
+    if (!completed)
+    {
+        ERR_OUT("Arithmetic overflow while counting the rationals. A basis with smaller GLSM charges may avoid it.");
+        return false;
+    }
     if (!e)
     {
         WARN_OUT("Counting of the rationals erroneous - is your input geometry valid?");

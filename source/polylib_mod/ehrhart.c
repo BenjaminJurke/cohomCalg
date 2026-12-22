@@ -1809,11 +1809,7 @@ Enumeration *Enumerate_NoParameters(Polyhedron *P, Polyhedron *C, Matrix *CT,
     value_set_si(res->EP.x.p->arr[0].x.n, 1);
   } else {
     CATCH(overflow_error) {
-      fprintf(stderr, "Enumerate: arithmetic overflow error.\n");
-      fprintf(stderr, "You should rebuild PolyLib using GNU-MP"
-                      " or increasing the size of integers.\n");
-      overflow_warning_flag = 0;
-      assert(overflow_warning_flag);
+      RETHROW();
     }
     TRY {
 

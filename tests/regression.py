@@ -216,6 +216,20 @@ ambientcohom O(0,0);
         self.assertIn("4 by PolyLib", result.stdout)
         self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*1,\s*0,\s*0\s*\)")
 
+    def test_polylib_overflow(self):
+        # P^1 x ... x P^1 in a basis whose inverse has entries up to 10**20.
+        # The uncaught PolyLib exception used to abort the program.
+        rows = [[int(i == j) + 100000 * int(i == j + 1) for i in range(5)] for j in range(5)]
+        charges = [",".join(str(row[i]) for row in rows) for i in range(5)]
+        source = "".join(f"vertex {v}{i} | GLSM: ({q});\n" for i, q in enumerate(charges) for v in "ab")
+        source += "srideal [" + ",".join(f"a{i}*b{i}" for i in range(5)) + "];\nambientcohom O(0,0,0,0,0);\n"
+        result = self.invoke(source, "--integrated", "--nomonomfile")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
+        self.assertIn("ERROR: Arithmetic overflow while counting the rationals.", result.stderr)
+        # Smaller charges give the same geometry without overflow.
+        self.assertEqual(self.dimensions(source.replace("100000", "1000")), [[1, 0, 0, 0, 0, 0]])
+
     def test_projective_plane_large_counts(self):
         source = (BIN / "CP2.in").read_text().split("ambientcohom O(")[0]
         # A 32-bit PolyLib fails for the first degree but silently wraps
