@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <sstream>
 #include <stdexcept>
+#include "geometry.h"
 #include "main.h"
 #include "rationals.h"
 
@@ -389,6 +390,22 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request)
             if (isTangent && !twisted) hodge = HodgeNumbers(max<size_t>(request.power, dimS / 2) + 1, twist);
             result.rows.push_back(Get(POWER_DUAL, twist, request.power));
             break;
+        case CInternalData::POWER:
+        {
+            // L^p V = L^(n-p) V* x det V for the rank n
+            const size_t power = request.power;
+            const Charges other = Combine(twist, determinant, 1);
+            const bool isHodge = count(other.begin(), other.begin() + numCharges, 0) == ptrdiff_t(numCharges);
+            if (isTangent && isHodge && power <= rank) hodge = HodgeNumbers(max(rank - power, dimS / 2) + 1, other);
+            result.rows.push_back(power > rank ? Cohomology(dimX + 1) : Get(POWER_DUAL, other, rank - power));
+            // The sequences for V itself can fix more unknowns.
+            if (power == 1)
+            {
+                const Cohomology bundle = Get(BUNDLE, twist);
+                for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(result.rows[0][i] - bundle[i]);
+            }
+            break;
+        }
         case CInternalData::ENDOMORPHISMS:
             if (isTangent) hodge = HodgeNumbers(2, twist);
             result.rows.push_back(Endomorphisms(request.simple, twist, true));
@@ -513,16 +530,30 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     ambients[0].collecting = ambients[1].collecting = false;
 
     // A line bundle without sections has no equation.
-    for (const auto &equation : id.GetEquations())
-        if (!ambients[0].needed.empty() && !ambients[0].known.at(equation)[0])
+    vector<uint64_t> numMonomials;
+    const bool equivariant = !ambients[1].needed.empty();
+    for (bool withAction : {false, true})
+    {
+        if (ambients[withAction].needed.empty()) continue;
+        numMonomials.clear();
+        for (const auto &equation : CKoszul(id, ambients[withAction], true, withAction).equations)
         {
-            ERR_OUT("There is no polynomial with the charges of an equation of the subvariety.");
+            numMonomials.push_back(ambients[withAction].known.at(equation)[0]);
+            if (numMonomials.back()) continue;
+            ERR_OUT("There is no polynomial with the charges " << (withAction ? "and characters " : "")
+                    << "of an equation of the subvariety.");
             return false;
         }
+    }
+    const CGeometry geometry(id, numMonomials, equivariant);
+    geometry.PrintWarnings();
+
     string monadError;
     try
     {
-        if (!id.GetMonadCharges().empty() && !ambients[0].needed.empty()) CKoszul(id, ambients[0], false, false).CheckMonad();
+        // Only requests for the monad collect the line bundles for this check.
+        const auto isMonad = [](const CInternalData::BundleRequest &request) { return !request.tangent; };
+        if (any_of(requests.begin(), requests.end(), isMonad)) CKoszul(id, ambients[0], false, false).CheckMonad();
     }
     catch (const domain_error &e)
     {
@@ -532,6 +563,14 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     for (auto request : requests)
     {
         Result result;
+        if (geometry.excess != CGeometry::NONE)
+        {
+            // The Koszul complex is not exact.
+            result.name = request.name;
+            result.error = "The equations do not define a complete intersection.";
+            out.push_back(result);
+            continue;
+        }
         try
         {
             if (!request.tangent && !monadError.empty()) throw domain_error(monadError);

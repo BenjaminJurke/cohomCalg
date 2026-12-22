@@ -804,6 +804,107 @@ ambientcohom O(0,0,0);
         self.assertEqual(self.characters(plane % ""), [[3, 0]] * 3)
         self.assertEqual(self.characters(plane % ", (1)"), [[4, 0], [2, 0], [3, 0]])
 
+    def warnings(self, source):
+        # Warnings must not change the output for other programs.
+        result = self.compute(source, "--integrated", "--nomonomfile")
+        self.assertRegex(result.stdout, r"^\{True,.*\}$")
+        return " ".join(line for line in result.stderr.splitlines() if line.startswith("WARNING"))
+
+    def test_geometry_warnings(self):
+        surface = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abxy", ("1,0", "1,0", "0,1", "-1,1")))
+        surface += "srideal [a*b,x*y];"
+        product = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abxyz", ("1,0", "1,0", "0,1", "0,1", "0,1")))
+        product += "srideal [a*b,x*y*z];"
+        plane = self.simplex(1, 1, 1)
+        threefold = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abxyz", ("1,0", "1,0", "-2,1", "-2,1", "0,1")))
+        threefold += "srideal [a*b,x*y*z];"
+        fibration = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("xyzstuv", (
+            "0,0,2", "0,0,3", "-2,-14,1", "0,1,0", "0,1,0", "1,0,0", "1,12,0")))
+        fibration += "srideal [x*y*z,s*t,u*v];subvariety [(0,0,6)];"
+        su7 = (BIN / "P31SU7.in").read_text().split("ambientcohom O(")[0] + "subvariety [(0,6,0,2,1,1,1,1,1)];"
+        for source, expected in (
+                (self.simplex(1, 1, 1, 1, 1) + "subvariety [(5)]; cohom HodgeDiamond;", None),
+                # All equations vanish at some curves, but S is smooth.
+                (su7 + "cohom Tangent;", None),
+                # All of these contain the curve y=0, which does not meet the rest.
+                (surface + "subvariety [(-1,2)]; cohom Tangent;", None),
+                (surface + "subvariety [(-2,2)]; cohom Tangent;", "S is singular at y=0 for all"),
+                # Line bundles do not need a smooth S.
+                (surface + "subvariety [(-2,2)]; cohom O(0,0);", None),
+                (surface + "subvariety [(-1,1),(-1,2)]; cohom O(0,0);", "is not a complete intersection .* at y=0 "),
+                (product + "subvariety [(1,0),(1,0)]; cohom O(0,0);", "S is empty"),
+                (product + "subvariety [(1,1),(1,1)]; cohom Tangent;", None),
+                (fibration + "cohom Tangent;", "S is singular at u=x=y=0"),
+                (self.simplex(1, 1, 2, 2, 2) + "subvariety [(8)]; cohom Tangent;", "is singular at x00=x01=0, and S contains"),
+                # Two equations contain the curve, and only combinations of them are singular there.
+                (threefold + "subvariety [(-1,1)]; cohom Tangent;", None),
+                (threefold + "subvariety [(-1,1),(-1,1)]; cohom Tangent;", "S is singular at x=y=0 for all"),
+                (self.simplex(1, 1, 1, 1, 4) + "subvariety [(8)]; cohom Tangent;", None),
+                (self.simplex(1, 1, 2) + "cohom Tangent;", r"The ambient space is singular at x00=x01=0\. "),
+                (self.simplex(2, 2, 3) + "cohom O(0);", "orbifold with a group that fixes all points at x02=0"),
+                # Only the monomials with the characters of an equation count.
+                (plane + "subvariety [(3)]; action 2 (0,0,1); equivariantcohom Tangent;", None),
+                (plane + "subvariety [(3)]; action 2 (0,0,1), (1); equivariantcohom Tangent;",
+                 "S is singular at x02=0 for all equations with these charges and characters"),
+        ):
+            with self.subTest(source=source[-120:]):
+                warnings = self.warnings(source)
+                if expected:
+                    self.assertRegex(warnings, expected)
+                    self.assertEqual(warnings.count("WARNING"), 1, warnings)
+                else:
+                    self.assertEqual(warnings, "")
+
+        # The surface y=0 satisfies both equations.
+        result = self.compute(surface + "subvariety [(-1,1),(-1,2)]; cohom O(0,0);", "--integrated", "--nomonomfile")
+        self.assertIn('{"O",{False,"The equations do not define a complete intersection."}}', result.stdout)
+
+        result = self.invoke(plane + "subvariety [(3)]; action 5 (0,0,0), (1); equivariantcohom O(0);", "--integrated")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("There is no polynomial with the charges and characters of an equation", result.stderr)
+
+    def test_geometry_with_many_cones(self):
+        # The first two spaces have 63 maximal cones, the third one has 2**31.
+        self.assertEqual(self.warnings(self.simplex(*[1] * 63) + "subvariety [(5)]; cohom O(0);"), "")
+        for equation in ("", "subvariety [(2)];"):
+            warnings = self.warnings(self.simplex(1, 1, *[2] * 61) + equation + "cohom O(0);")
+            self.assertIn("The ambient space is singular at x00=x01=0", warnings)
+            self.assertNotIn("did not completely check", warnings)
+        source = "".join(f"vertex x{i} | GLSM: ({','.join(str(int(j == i // 2)) for j in range(31))});" for i in range(62))
+        source += "srideal [" + ",".join(f"x{2 * j}*x{2 * j + 1}" for j in range(31)) + "];"
+        source += f"subvariety [({','.join('2' * 31)})]; cohom O({','.join('0' * 31)});"
+        self.assertIn("did not completely check that S is a complete intersection, because there are too many cones",
+                      self.warnings(source))
+
+    def bundles(self, source):
+        output = self.compute(source, "--integrated", "--nomonomfile").stdout
+        return [list(map(int, row.split(","))) for row in re.findall(r'",\{([\d,]+)\},\{\}\}', output)]
+
+    def test_monad_without_requests(self):
+        source = self.simplex(1, 1, 1) + "monad [(1),(1),(1)], [], 1; cohom O(1);"
+        self.assertEqual(self.bundles(source), [[3, 0, 0]])
+
+    def test_exterior_powers(self):
+        # By Bott's formula on the projective space, where L^2 T = L^1 T* x O(4)
+        source = self.simplex(1, 1, 1, 1) + "".join(f"cohom Lambda{p}Tangent;" for p in range(5))
+        self.assertEqual(self.bundles(source + "cohom Lambda2Tangent(-4);"),
+                         [[1, 0, 0, 0], [15, 0, 0, 0], [45, 0, 0, 0], [35, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0]])
+        # L^2 T = T* on a Calabi-Yau threefold
+        source = self.simplex(1, 1, 1, 1, 1) + "subvariety [(5)]; cohom Lambda2Tangent;"
+        self.assertEqual(self.bundles(source), [[0, 1, 101, 0]])
+        # The sequences for L^3 T* x O(1) fix an unknown of T x O(1).
+        source = self.simplex(1, 1, 1, 1, 1, 1) + "subvariety [(6)]; cohom Lambda1Tangent(1); cohom Lambda3Cotangent(1);"
+        self.assertEqual(self.bundles(source), [[0, 666, 0, 0, 0]] * 2)
+        # L^2 V = V* and L^3 V = O for a bundle of rank three with a trivial determinant
+        source = "".join(f"vertex x{i} | GLSM: ({q});" for i, q in enumerate(("1,3", "0,1", "0,1", "0,1", "0,1", "1,0", "0,1")))
+        source += "srideal [x0*x5,x1*x2*x3*x4*x6]; subvariety [(1,4),(1,4)];"
+        source += "monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 1;"
+        output = self.compute(source + "cohom Lambda2Monad; cohom DualMonad; cohom Lambda2Monad(1,0); cohom DualMonad(1,0);"
+                              "cohom Lambda3Monad; cohom O(0,0);", "--integrated", "--nomonomfile").stdout
+        values = re.findall(r'",(\{.*?\},\{.*?\})\}(?:,\{"|\}$)', output)
+        self.assertEqual(len(values), 6, output)
+        self.assertEqual(values[::2], values[1::2])
+
 
 if __name__ == "__main__":
     unittest.main()

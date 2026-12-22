@@ -67,13 +67,13 @@ class CInternalData
 
   public:
     // A bundle on the common zero locus of the equations
-    enum BundleType { LINE_BUNDLE, BUNDLE, DUAL_BUNDLE, POWER_OF_DUAL, ENDOMORPHISMS, HODGE_DIAMOND };
+    enum BundleType { LINE_BUNDLE, BUNDLE, DUAL_BUNDLE, POWER, POWER_OF_DUAL, ENDOMORPHISMS, HODGE_DIAMOND };
     struct BundleRequest
     {
         BundleType type;
         std::string name;
         bool tangent;                   // or the monad
-        size_t power;                   // for POWER_OF_DUAL
+        size_t power;                   // for POWER and POWER_OF_DUAL
         bool simple;                    // the only endomorphisms are multiples of the identity
         std::vector<int32_t> charges;   // of the line bundle, or of a twist
         bool equivariant;               // separate dimensions for each character of the action

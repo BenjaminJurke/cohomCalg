@@ -612,9 +612,9 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
        endomorphisms, the charges of a line bundle for a twist can follow:
 
        cohom O(2,8);                cohom Tangent;             cohom Cotangent(1,0);
-       cohom Lambda2Cotangent;      cohom EndTangent;          cohom HodgeDiamond;
+       cohom Lambda2Cotangent;      cohom Lambda2Tangent;      cohom HodgeDiamond;
        cohom Monad;                 cohom DualMonad;           cohom Lambda2DualMonad;
-       cohom EndMonad simple;
+       cohom Lambda2Monad;          cohom EndTangent;          cohom EndMonad simple;
 
        The word 'simple' states that the bundle only has the obvious endomorphisms. The command
        'equivariantcohom' gives the dimensions for each character of the actions. */
@@ -648,15 +648,15 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
             power = !rest.empty() && isdigit((unsigned char) rest[0]);
             request.power = power ? size_t(rest[0] - '0') : 0;
             rest.erase(0, 1);
-            request.type = CInternalData::POWER_OF_DUAL;
+            request.type = CInternalData::POWER;
         }
         const bool plain = request.type == CInternalData::BUNDLE;
-        if ((plain || request.type == CInternalData::ENDOMORPHISMS) && (rest == "Tangent" || rest == "Monad"))
+        if ((plain || power || request.type == CInternalData::ENDOMORPHISMS) && (rest == "Tangent" || rest == "Monad"))
             request.tangent = rest == "Tangent";
         else if ((plain || power) && (rest == "Cotangent" || rest == "DualMonad"))
         {
             request.tangent = rest == "Cotangent";
-            if (plain) request.type = CInternalData::DUAL_BUNDLE;
+            request.type = plain ? CInternalData::DUAL_BUNDLE : CInternalData::POWER_OF_DUAL;
         }
         else
         {

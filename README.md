@@ -102,7 +102,7 @@ Pull requests, pushes to `master` and manual runs build and test all six targets
 
 # Changelog
 
-* **v0.50** (in development) The program computes bundles on complete intersections itself and no longer needs Mathematica for this. New statements: `subvariety`, `monad`, `action`, `cohom` and `equivariantcohom`. This is a prototype. The manual does not describe it yet.
+* **v0.50** (in development) The program computes bundles on complete intersections itself and no longer needs Mathematica for this. New statements: `subvariety`, `monad`, `action`, `cohom` and `equivariantcohom`. It warns if the subvariety is empty, singular or not a complete intersection for general equations. This is a prototype. The manual does not describe it yet.
 * **v0.42** (December 2026)
   * Large fans, products, batches and degrees are much faster. The solver splits the Stanley–Reisner ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula. Results of a batch no longer store data of supports that do not contribute.
   * The new option `--threads=N` computes up to `N` requests at the same time. Timings now show the elapsed time instead of the processor time.

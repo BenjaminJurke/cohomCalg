@@ -10,6 +10,15 @@
     <ClCompile Include="..\..\source\lattice.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\source\exactseq.cpp">
+      <Filter>Source files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\geometry.cpp">
+      <Filter>Source files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\koszul.cpp">
+      <Filter>Source files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\source\rationals.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
@@ -88,6 +97,15 @@
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\lattice.h">
+      <Filter>Source files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\source\exactseq.h">
+      <Filter>Source files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\source\geometry.h">
+      <Filter>Source files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\source\koszul.h">
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\rationals.h">
