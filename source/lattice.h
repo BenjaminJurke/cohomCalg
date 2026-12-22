@@ -23,7 +23,7 @@ class LatticeCounter
         INFINITE,     // some exponent has no bound, so the fan is not complete
         TOO_LARGE,    // the exact count exceeds 64 bits
         UNSUPPORTED,  // the caller should use PolyLib instead
-        STOPPED       // only used internally, too many steps
+        STOPPED       // too many steps, not a result of Count
     };
 
     // With equivariant set, counts only the exponents with the characters that
@@ -34,6 +34,10 @@ class LatticeCounter
     // After EMPTY, conflict contains coordinates whose signs alone rule out a
     // solution. Every support that agrees with this one there is empty as well.
     Result Count(uint64_t support, uint64_t &count, uint64_t &conflict);
+
+    // Lists the exponents instead of counting them. Returns STOPPED after the
+    // given number of steps.
+    Result List(uint64_t support, size_t limit, std::vector<std::vector<int32_t> > &out);
 
   private:
     // The inequality a.x >= rhs, or equality during substitution. The origin
@@ -94,6 +98,7 @@ class LatticeCounter
     // The same solutions in different variables. The first form can use an
     // arbitrary basis, the second one has the exponents as variables.
     std::vector<Form> forms;
+    size_t numCoordinates;
 
     // Memory that is used again for each support
     Table rows, remaining;

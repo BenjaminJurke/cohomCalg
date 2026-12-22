@@ -1,5 +1,6 @@
 """End-to-end tests for secondary cohomology and lattice point counts."""
 
+import json
 import math
 import os
 import re
@@ -876,25 +877,21 @@ ambientcohom O(0,0,0);
         self.assertIn("did not completely check that S is a complete intersection, because there are too many cones",
                       self.warnings(source))
 
-    def bundles(self, source):
+    def bundle_dimensions(self, source):
         output = self.compute(source, "--integrated", "--nomonomfile").stdout
         return [list(map(int, row.split(","))) for row in re.findall(r'",\{([\d,]+)\},\{\}\}', output)]
-
-    def test_monad_without_requests(self):
-        source = self.simplex(1, 1, 1) + "monad [(1),(1),(1)], [], 1; cohom O(1);"
-        self.assertEqual(self.bundles(source), [[3, 0, 0]])
 
     def test_exterior_powers(self):
         # By Bott's formula on the projective space, where L^2 T = L^1 T* x O(4)
         source = self.simplex(1, 1, 1, 1) + "".join(f"cohom Lambda{p}Tangent;" for p in range(5))
-        self.assertEqual(self.bundles(source + "cohom Lambda2Tangent(-4);"),
+        self.assertEqual(self.bundle_dimensions(source + "cohom Lambda2Tangent(-4);"),
                          [[1, 0, 0, 0], [15, 0, 0, 0], [45, 0, 0, 0], [35, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0]])
         # L^2 T = T* on a Calabi-Yau threefold
         source = self.simplex(1, 1, 1, 1, 1) + "subvariety [(5)]; cohom Lambda2Tangent;"
-        self.assertEqual(self.bundles(source), [[0, 1, 101, 0]])
+        self.assertEqual(self.bundle_dimensions(source), [[0, 1, 101, 0]])
         # The sequences for L^3 T* x O(1) fix an unknown of T x O(1).
         source = self.simplex(1, 1, 1, 1, 1, 1) + "subvariety [(6)]; cohom Lambda1Tangent(1); cohom Lambda3Cotangent(1);"
-        self.assertEqual(self.bundles(source), [[0, 666, 0, 0, 0]] * 2)
+        self.assertEqual(self.bundle_dimensions(source), [[0, 666, 0, 0, 0]] * 2)
         # L^2 V = V* and L^3 V = O for a bundle of rank three with a trivial determinant
         source = "".join(f"vertex x{i} | GLSM: ({q});" for i, q in enumerate(("1,3", "0,1", "0,1", "0,1", "0,1", "1,0", "0,1")))
         source += "srideal [x0*x5,x1*x2*x3*x4*x6]; subvariety [(1,4),(1,4)];"
@@ -904,6 +901,151 @@ ambientcohom O(0,0,0);
         values = re.findall(r'",(\{.*?\},\{.*?\})\}(?:,\{"|\}$)', output)
         self.assertEqual(len(values), 6, output)
         self.assertEqual(values[::2], values[1::2])
+
+    def bundles(self, source, *requests):
+        """The name, the dimensions, the ranges and the note, if there is one, for each request."""
+        source += "".join(f"cohom {request};\n" for request in requests)
+        output = self.compute(source, "--nomonomfile", "--integrated").stdout
+        output = re.sub(r'"[^"]*"|[{}]|[^{},"]+', lambda x: {"{": "[", "}": "]"}.get(x[0], '"%s"' % x[0].strip('"')), output)
+        return json.loads(output)[1:]
+
+    GENERAL = "for general equations, computed with random coefficients modulo two primes"
+
+    def test_general_equations(self):
+        # The exact sequences leave these numbers open.
+        quintic = self.projective_spaces(4) + "subvariety [(5)];\n"
+        bicubic = self.projective_spaces(2, 2) + "subvariety [(3,3)];\n"
+        schoen = self.projective_spaces(2, 2, 1) + "subvariety [(3,0,1),(0,3,1)];\n"
+        for source, request, expected in (
+            (quintic, "EndTangent", "1,224,224,1"),
+            (self.projective_spaces(5) + "subvariety [(2),(4)];\n", "EndTangent", "1,190,190,1"),
+            (bicubic, "EndTangent", "1,176,176,1"),
+            (schoen, "HodgeDiamond", "1,0,0,1;0,19,19,0;0,19,19,0;1,0,0,1"),
+            (schoen, "Lambda2Cotangent", "0,19,19,0"),
+            # A product of an elliptic curve and a K3 surface with 90 deformations
+            # of its tangent bundle T. The endomorphisms of O + T are O + 2 T + End T.
+            (self.projective_spaces(2, 3) + "subvariety [(3,0),(0,4)];\n", "EndTangent",
+             f"2,{1 + 2 * 20 + 90 + 1},{1 + 2 * 20 + 90 + 1},2"),
+            # The Hodge numbers of the product of P1, P2 and an elliptic curve
+            (self.projective_spaces(1, 2, 2) + "subvariety [(0,0,3)];\n", "Lambda2Cotangent", "0,2,4,2,0"),
+            # The tangent bundle of an abelian surface is trivial.
+            (self.projective_spaces(2, 2) + "subvariety [(3,0),(0,3)];\n", "EndTangent", "4,8,4"),
+        ):
+            with self.subTest(source=source, request=request):
+                before, after = self.bundles(source, request, request + " generic")
+                self.assertEqual(before[2][0][0], "a1")
+                rows = [row.split(",") for row in expected.split(";")]
+                self.assertEqual(after, [request, rows if len(rows) > 1 else rows[0], [], self.GENERAL])
+        # Both words can follow in any order. The sequences are enough for the first bundle.
+        self.assertEqual(self.bundles(quintic, "Tangent generic", "EndTangent simple generic", "EndTangent generic simple"),
+                         [["Tangent", ["0", "101", "1", "0"], []]] +
+                         [["EndTangent", ["1", "224", "224", "1"], [], self.GENERAL]] * 2)
+        output = self.compute(quintic + "cohom EndTangent generic;", "--nomonomfile").stdout
+        self.assertIn("dim H^i(S; EndTangent) = (1, 224, 224, 1)\n        for general equations, computed", output)
+
+    def test_general_equations_on_a_fourfold(self):
+        columns = ("3,3,3,3,0", "2,2,2,2,0", "1,0,0,0,0", "0,0,1,0,0", "0,0,0,1,0", "0,1,0,0,0", "0,1,1,0,0",
+                   "0,0,1,0,1", "0,0,1,0,0", "0,-1,-1,1,-1", "0,0,0,0,1")
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdefghijk", columns))
+        source += "srideal [c*j,e*j,h*k,a*b*c,d*g*i,d*h*i,d*i*j,e*f*g,e*f*k,a*b*f*g];\n"
+        source += "subvariety [(6,6,6,6,0),(0,0,2,1,1)];\n"
+        self.assertEqual(self.bundles(source, "EndTangent generic"),
+                         [["EndTangent", ["1", "3139", "20", "3139", "1"], [], self.GENERAL]])
+
+    def test_general_equations_without_smooth_solution(self):
+        # The variable e divides all polynomials of degree (-1,3) in the first
+        # space, and e^3 is the only one of degree (-3,3) in the second one.
+        error = "General equations do not define a smooth complete intersection with this bundle."
+        for columns, ideal, equations, request in (
+            ("1,0;1,0;1,0;0,1;-3,1", "a*b*c,d*e", "(-1,3)", "Cotangent(0,1)"),
+            ("1,0;1,0;0,1;0,1;-1,1", "a*b,c*d*e", "(-3,3),(0,1)", "EndTangent"),
+            # The variable d divides the equation, but the numbers fit those of a K3 surface.
+            ("1,0,0;1,0,0;0,1,0;-3,1,0;0,0,1;0,0,1", "a*b,c*d,e*f", "(-1,2,2)", "EndTangent"),
+        ):
+            source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcdef", columns.split(";")))
+            source += f"srideal [{ideal}];\nsubvariety [{equations}];\n"
+            with self.subTest(equations=equations):
+                before, after = self.bundles(source, request, request + " generic")
+                self.assertNotEqual(before[1][0], "False")
+                self.assertEqual(after[1], ["False", error])
+
+    def test_general_maps(self):
+        plane = self.projective_spaces(2)
+        note = self.GENERAL.replace("equations", "equations and maps")
+        # The cokernel of O -> 3 O(1) is the tangent bundle T. The kernel of the
+        # map 3 O(1) -> O(2) is T x O(-1).
+        for monad, twist in (("[(1),(1),(1)],[],1", 0), ("[(1),(1),(1)],[(2)],0", 1)):
+            with self.subTest(monad=monad):
+                self.assertEqual(self.bundles(plane + f"monad {monad};\n", f"Monad({twist}) generic", "EndMonad generic"),
+                                 [["Monad x O(1)" if twist else "Monad", ["8", "0", "0"], []],
+                                  ["EndMonad", ["1", "0", "0"], [], note]])
+        # A sum of line bundles needs no maps, even if the equation has a base locus.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcde", ("1,0", "1,0", "1,0", "0,1", "-3,1")))
+        source += "srideal [a*b*c,d*e];\nsubvariety [(-1,1)];\nmonad [(-1,0),(2,-1),(1,-1),(0,-1)],[],0;\n"
+        self.assertEqual(self.bundles(source, "EndMonad generic")[0][0], "EndMonad")
+        self.assertEqual(self.bundles(plane, "EndTangent generic"),
+                         [["EndTangent", ["1", "0", "0"], [], "computed modulo two primes"]])
+        # The products of the two maps have to vanish.
+        result = self.invoke(plane + "monad [(1),(1),(1),(1)],[(2)],1; cohom Monad generic;", "--nomonomfile")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("ERROR: The word 'generic' is only available for monads with r = 0 or an empty second list.", result.stderr)
+
+    def test_general_maps_without_a_bundle(self):
+        # The only entry of the map is a linear form in the coordinates of P1,
+        # which vanishes somewhere on S.
+        source = self.projective_spaces(1, 2) + "subvariety [(0,2)];\n"
+        source += "monad [(2,1),(1,1),(0,2),(1,2),(2,0)],[(3,0)],0;\n"
+        before, after = self.bundles(source, "Lambda3DualMonad(2,2)", "Lambda3DualMonad(2,2) generic")
+        self.assertEqual(before[2], [["a1", "11", "19"]])
+        self.assertEqual(after[1], ["False", "General equations do not define a smooth complete intersection with this bundle."])
+
+    def test_general_maps_that_are_not_polynomials(self):
+        # O(-1,3) has two sections on S, but there is no polynomial of this degree.
+        # With them h^0 of the bundle is 0, without them it is 2.
+        source = self.projective_spaces(1, 2) + "subvariety [(2,3)];\nmonad [(1,0),(0,1),(0,1),(0,1)],[(0,3)],0;\n"
+        before, after = self.bundles(source, "Monad", "Monad generic")
+        self.assertEqual(before, ["Monad", ["a1", "a1", "0"], [["a1", "0", "11"]]])
+        self.assertEqual(after[:3], before)
+        self.assertIn("not polynomials in the coordinates", after[3])
+
+    def test_general_equations_with_action(self):
+        # The numbers for the characters add up to those without the action.
+        for source, action, request, total in (
+            (self.projective_spaces(4) + "subvariety [(5)];", "5 (0,1,2,3,4)", "EndTangent", [1, 224, 224, 1]),
+            (self.projective_spaces(2, 2, 1) + "subvariety [(3,0,1),(0,3,1)];", "3 (0,1,2,0,1,2,0,0)", "Cotangent", [0, 19, 19, 0]),
+        ):
+            rows = self.characters(source + f"action {action}; equivariantcohom {request} generic;")
+            self.assertEqual(len(rows), int(action[0]))
+            self.assertEqual([sum(column) for column in zip(*rows)], total)
+
+    def test_limits_for_general_equations(self):
+        # The ranges remain if the matrices are too large.
+        source = self.projective_spaces(7) + "subvariety [(8)];\n"
+        before, after = self.bundles(source, "Lambda3Cotangent(1)", "Lambda3Cotangent(1) generic")
+        self.assertIn("a1", before[1])
+        note = "The calculation for general equations needs matrices with more than 50000 rows."
+        self.assertEqual(after, before + [note])
+
+    def test_visual_studio_project(self):
+        root = HERE.parent
+        project = root / "projects" / "msvc17" / "cohomCalg.vcxproj"
+        sources = sorted(path.name for path in (root / "source").iterdir() if path.suffix in (".cpp", ".h") and path.name != "resource.h")
+        for path in (project, project.with_name(project.name + ".filters")):
+            listed = re.findall(r'<Cl(?:Compile|Include) Include="\.\.\\\.\.\\source\\([^"\\]+)"', path.read_text(encoding="utf-8-sig"))
+            self.assertEqual(sorted(name for name in listed if name != "resource.h"), sources)
+
+    def test_words_behind_a_bundle(self):
+        source = self.projective_spaces(4) + "subvariety [(5)];\n"
+        for request in ("Tangent simple", "Tangent generic generic", "EndTangent simple simple", "EndTangent general"):
+            with self.subTest(request=request):
+                result = self.invoke(source + f"cohom {request};\n", "--nomonomfile", "--integrated")
+                self.assertEqual(result.stdout, '{False,"Invalid input data"}')
+                self.assertIn("ERROR: Syntax error in input file, command no. 8", result.stderr)
+
+    def test_monad_without_request(self):
+        # The program used to stop because the monad was tested without its line bundles.
+        source = self.projective_spaces(4) + "subvariety [(5)];\nmonad [(1),(1),(1),(4)],[(7)],0;\n"
+        self.assertEqual(self.bundles(source, "Tangent"), [["Tangent", ["0", "101", "1", "0"], []]])
 
 
 if __name__ == "__main__":

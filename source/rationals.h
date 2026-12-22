@@ -45,6 +45,7 @@ class CCohomology
 	static std::string GetGroupDimensionsStringNoPadding(const std::vector<uint64_t> &CohomologyDimensions);
     std::string GetCohomologyString() const;
     const std::vector<uint64_t> &GetDimensions() const { return CohomologyDims; }
+    const RationalsMap &GetRationals() const { return Rationals; }
 
     void PrintFullCohomologyMonomialMap(const CInternalData &id, const CMonomialsList &ml) const;
     static void PrintCohomologies(const std::vector<CCohomology> &cohomologies);

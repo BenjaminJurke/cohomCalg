@@ -7,16 +7,19 @@
     <ClCompile Include="..\..\source\tokenizer.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\source\lattice.cpp">
+    <ClCompile Include="..\..\source\exactseq.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\source\exactseq.cpp">
+    <ClCompile Include="..\..\source\generic.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\geometry.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\koszul.cpp">
+      <Filter>Source files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\lattice.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\rationals.cpp">
@@ -96,16 +99,19 @@
     <ClInclude Include="..\..\source\tokenizer.h">
       <Filter>Source files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\lattice.h">
+    <ClInclude Include="..\..\source\exactseq.h">
       <Filter>Source files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\exactseq.h">
+    <ClInclude Include="..\..\source\generic.h">
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\geometry.h">
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\koszul.h">
+      <Filter>Source files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\source\lattice.h">
       <Filter>Source files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\source\rationals.h">

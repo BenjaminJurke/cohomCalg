@@ -5,23 +5,12 @@
 #include <algorithm>
 #include <sstream>
 #include <stdexcept>
+#include "generic.h"
 #include "geometry.h"
 #include "main.h"
 #include "rationals.h"
 
 using namespace std;
-
-CKoszul::Charges CKoszul::Combine(const Charges &a, const Charges &b, int sign) const
-{
-    Charges out(a);
-    for (size_t j = 0; j < out.size(); ++j) out[j] += sign * b[j];
-    for (size_t j = id.GetNumGLSMch(); j < out.size(); ++j)
-    {
-        const int32_t order = id.GetActions()[j - id.GetNumGLSMch()].order;
-        out[j] = (out[j] % order + order) % order;
-    }
-    return out;
-}
 
 // The rank of the symmetric power S^k O^r
 uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
@@ -358,7 +347,42 @@ Cohomology CKoszul::Endomorphisms(bool simple, const Charges &character, bool wi
     return end;
 }
 
-CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request)
+// Computes the rows that the exact sequences leave open. Returns a note for the
+// output, which is empty if there are none.
+string CKoszul::UseGeneralEquations(const CInternalData::BundleRequest &request, const vector<Cohomology> &rows,
+                                    const CMonomialsList &ml)
+{
+    CGeneric generic(id, ml, equations, CGeneric::Monad{monad.N, monad.M, monad.r, isTangent}, canonical, equivariant);
+    const Charges twist = request.charges.empty() ? Charges(canonical.size(), 0) : request.charges;
+    string note;
+    for (size_t p = 0; p < rows.size(); ++p)
+    {
+        bool open = false;
+        for (const auto &entry : rows[p]) open = open || !system.Reduce(entry).IsConstant();
+        if (!open) continue;
+        vector<uint64_t> dimensions;
+        try
+        {
+            dimensions = generic.Dimensions(request.type, rows.size() > 1 ? p : request.power, twist);
+        }
+        catch (const CGeneric::TooLarge &e)
+        {
+            return note + (note.empty() ? "" : ". ") + e.what();
+        }
+        for (size_t i = 0; i <= dimS; ++i) system.RequireZero(rows[p][i] - LinearForm(int64_t(dimensions[i])));
+        system.Simplify();
+        if (!system.IsConsistent())
+            throw domain_error("The dimensions for general equations, " +
+                               CCohomology::GetGroupDimensionsStringNoPadding(dimensions) +
+                               ", contradict the exact sequences, which assume that S is smooth.");
+        note = equations.empty() && isTangent ? "computed modulo two primes" :
+               string("for general equations") + (isTangent ? "" : " and maps") + ", computed with random coefficients modulo two primes";
+        if (!generic.WasTested()) note += ". This assumes that S is smooth and that the bundle exists, which was not tested";
+    }
+    return note;
+}
+
+CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml)
 {
     Result result;
     result.name = request.name;
@@ -418,7 +442,10 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request)
 
     system.Simplify();
     if (!system.IsConsistent()) throw domain_error("");
-    return Describe(result.rows, result.name);
+    const string note = request.generic ? UseGeneralEquations(request, result.rows, ml) : "";
+    result = Describe(result.rows, result.name);
+    result.note = note;
+    return result;
 }
 
 // The first entries that do not depend on each other become the parameters.
@@ -504,7 +531,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         CKoszul koszul(id, ambients[request.equivariant], request.tangent, request.equivariant);
         for (const auto &equation : koszul.equations) koszul.OnX(Twists{{equation, 1}});
         if (!request.tangent && ambients[0].collecting) CKoszul(id, ambients[0], false, false).CheckMonad();
-        return koszul.Run(request);
+        return koszul.Run(request, ml);
     };
     if (requests.empty()) return true;
     for (const auto &request : requests) run(request);
@@ -659,11 +686,13 @@ void CKoszul::Print(const CInternalData &id, const vector<Result> &results)
                 MSG_OUT("        " << range.second.low << " <= " << result.names.at(range.first) << " <= " << range.second.high);
             else
                 MSG_OUT("        " << range.second.low << " <= " << result.names.at(range.first));
+        if (!result.note.empty()) MSG_OUT("        " << result.note);
         MSG_OUT("");
     }
 }
 
-// {"name",{dimensions},{{unknown,low,high},...}} for each request
+// {"name",{dimensions},{{unknown,low,high},...}} for each request, with the note
+// at the end if there is one
 string CKoszul::Summarize(const vector<Result> &results)
 {
     ostringstream out;
@@ -686,7 +715,7 @@ string CKoszul::Summarize(const vector<Result> &results)
                 << (range.second.bounded ? to_string(range.second.high) : "Infinity") << "}";
             separator = ",";
         }
-        out << "}}";
+        out << "}" << (result.note.empty() ? "" : ",\"" + result.note + "\"") << "}";
     }
     return out.str();
 }

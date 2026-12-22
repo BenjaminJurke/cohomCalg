@@ -75,6 +75,7 @@ class CInternalData
         bool tangent;                   // or the monad
         size_t power;                   // for POWER and POWER_OF_DUAL
         bool simple;                    // the only endomorphisms are multiples of the identity
+        bool generic;                   // compute what the exact sequences leave open for general equations
         std::vector<int32_t> charges;   // of the line bundle, or of a twist
         bool equivariant;               // separate dimensions for each character of the action
     };
@@ -137,6 +138,10 @@ class CInternalData
     inline const std::vector<i32vec64> &         GetTargetDivisors() const    { return vTargetDivisors; };
 
     void GetCanonicalDivisor(i32vec64 &candiv_out) const;
+
+    // Adds or subtracts charges. With an action, the charges can be followed by a
+    // character, which is a number modulo the order.
+    std::vector<int32_t> CombineCharges(const std::vector<int32_t> &a, const std::vector<int32_t> &b, int sign) const;
 
     const std::vector<std::vector<int32_t> > &GetEquations() const        { return vEquations; }
     const std::vector<std::vector<int32_t> > &GetMonadCharges() const     { return vMonadCharges; }

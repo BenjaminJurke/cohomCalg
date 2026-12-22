@@ -288,15 +288,10 @@ class LatticeCounter::Points
     {
         if (!depth) return AddChecked(count, 1) ? COUNTED : TOO_LARGE;
         const Step &step = steps[depth-1];
-        int64_t lo = INT64_MIN, hi = INT64_MAX;
-        for (size_t k = 0; k < step.bounds.Size(); ++k)
-        {
-            const int64_t c = Remainder(step.bounds, k, depth), a = step.bounds[k][step.variable];
-            if (a > 0) lo = max(lo, -FloorDiv(-c, a));
-            else hi = min(hi, FloorDiv(-c, -a));
-        }
+        int64_t lo, hi;
+        const bool supported = GetRange(depth, lo, hi);
         if (hi < lo) return COUNTED;
-        if (lo < -pointLimit || hi > pointLimit) return UNSUPPORTED;
+        if (!supported) return UNSUPPORTED;
         if (depth == 1) return AddChecked(count, uint64_t(hi - lo + 1)) ? COUNTED : TOO_LARGE;
         if (depth == 2)
         {
@@ -357,6 +352,52 @@ class LatticeCounter::Points
         }
         return AddChecked(count, total) ? COUNTED : TOO_LARGE;
     }
+
+    Result ListAll(size_t variables, size_t maximum, vector<vector<int64_t> > &out)
+    {
+        size = variables;
+        limit = maximum;
+        visits = 0;
+        point.resize(size);
+        return List(size, out);
+    }
+
+  private:
+    // The range of the coordinate that is restored in the step before depth
+    bool GetRange(size_t depth, int64_t &lo, int64_t &hi) const
+    {
+        const Step &step = steps[depth-1];
+        lo = INT64_MIN;
+        hi = INT64_MAX;
+        for (size_t k = 0; k < step.bounds.Size(); ++k)
+        {
+            const int64_t c = Remainder(step.bounds, k, depth), a = step.bounds[k][step.variable];
+            if (a > 0) lo = max(lo, -FloorDiv(-c, a));
+            else hi = min(hi, FloorDiv(-c, -a));
+        }
+        return lo >= -pointLimit && hi <= pointLimit;
+    }
+
+    Result List(size_t depth, vector<vector<int64_t> > &out)
+    {
+        if (!depth)
+        {
+            out.push_back(point);
+            return COUNTED;
+        }
+        int64_t lo, hi;
+        const bool supported = GetRange(depth, lo, hi);
+        if (hi < lo) return COUNTED;
+        if (!supported) return UNSUPPORTED;
+        for (int64_t v = lo; v <= hi; ++v)
+        {
+            if (++visits > limit) return STOPPED;
+            point[steps[depth-1].variable] = v;
+            const Result result = List(depth - 1, out);
+            if (result != COUNTED) return result;
+        }
+        return COUNTED;
+    }
 };
 
 // The square of the length. Only decides about steps that are exact anyway.
@@ -395,6 +436,7 @@ LatticeCounter::LatticeCounter(const CInternalData &id, const i32vec64 &divisor,
     // Each action of order m adds the equation w.x - m*t = c with an integer t
     // that has no sign condition.
     const size_t coordinates = id.GetNumCoordinates(), charge = id.GetNumGLSMch();
+    numCoordinates = coordinates;
     const size_t actions = equivariant ? id.GetActions().size() : 0, n = coordinates + actions;
     const Row zero{vector<int64_t>(n), 0, 0};
     vector<Row> equations(charge + actions, zero);
@@ -665,6 +707,42 @@ LatticeCounter::Result LatticeCounter::Count(uint64_t support, uint64_t &count, 
         // No need to interrupt the only attempt that is left.
         limit = stopped == 1 ? SIZE_MAX : 4 * limit;
     }
+}
+
+LatticeCounter::Result LatticeCounter::List(uint64_t support, size_t limit, vector<vector<int32_t> > &out)
+{
+    for (const auto &form : forms)
+    {
+        // Each block determines the exponents of some coordinates.
+        out.assign(1, vector<int32_t>(numCoordinates, 0));
+        Result result = COUNTED;
+        for (size_t i = 0; i < form.size() && result == COUNTED; ++i)
+        {
+            const Table &constraints = form[i].rows;
+            vector<vector<int64_t> > values;
+            uint64_t conflict;
+            result = Project(form[i], support, vector<size_t>(), SIZE_MAX, conflict);
+            if (result == COUNTED) result = points->ListAll(form[i].variables, limit, values);
+            vector<vector<int32_t> > longer;
+            for (const auto &exponents : out)
+                for (const auto &value : values)
+                {
+                    longer.push_back(exponents);
+                    for (size_t k = 0; k < constraints.Size(); ++k)
+                    {
+                        int64_t exponent = -constraints.rhs[k];
+                        for (size_t j = 0; j < value.size(); ++j) exponent += constraints[k][j] * value[j];
+                        if (abs(exponent) > pointLimit) return UNSUPPORTED;
+                        size_t coordinate = 0;
+                        while (constraints.origin[k] >> coordinate > 1) ++coordinate;
+                        longer.back()[coordinate] = int32_t(exponent);
+                    }
+                }
+            swap(out, longer);
+        }
+        if (result != UNSUPPORTED) return result;
+    }
+    return UNSUPPORTED;
 }
 
 LatticeCounter::Result LatticeCounter::CountForm(const Form &form, uint64_t support, size_t limit, bool longestFirst,

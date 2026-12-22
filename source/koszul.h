@@ -26,6 +26,7 @@ class CKoszul
         std::map<size_t, std::string> names;                  // of the unknowns that are left
         std::map<size_t, LinearSystem::Range> ranges;
         std::string error;                 // instead of a result
+        std::string note;                  // about the calculation for general equations
     };
 
   private:
@@ -66,7 +67,7 @@ class CKoszul
 
     CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withAction);
 
-    Charges Combine(const Charges &a, const Charges &b, int sign) const;
+    Charges Combine(const Charges &a, const Charges &b, int sign) const { return id.CombineCharges(a, b, sign); }
     Twists  Power(const std::vector<Charges> &bundles, size_t k, bool symmetric) const;
     static uint64_t SymmetricRank(uint64_t r, uint64_t k);
 
@@ -86,7 +87,10 @@ class CKoszul
     std::vector<Cohomology> HodgeNumbers(size_t rows, const Charges &character);
     Cohomology Endomorphisms(bool simple, const Charges &character, bool withDual);
 
-    Result Run(const CInternalData::BundleRequest &request);
+    std::string UseGeneralEquations(const CInternalData::BundleRequest &request, const std::vector<Cohomology> &rows,
+                                    const CMonomialsList &ml);
+
+    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml);
 
   public:
     static bool ComputeAll(const CInternalData &id, const CMonomialsList &ml, std::vector<Result> &out);

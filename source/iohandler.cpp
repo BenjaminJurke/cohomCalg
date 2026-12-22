@@ -615,8 +615,11 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
        cohom Lambda2Cotangent;      cohom Lambda2Tangent;      cohom HodgeDiamond;
        cohom Monad;                 cohom DualMonad;           cohom Lambda2DualMonad;
        cohom Lambda2Monad;          cohom EndTangent;          cohom EndMonad simple;
+       cohom Tangent generic;
 
-       The word 'simple' states that the bundle only has the obvious endomorphisms. The command
+       The word 'simple' states that the bundle only has the obvious endomorphisms. With the word
+       'generic', the dimensions that the exact sequences leave open are computed for random
+       equations and maps, which gives the result for general ones. The command
        'equivariantcohom' gives the dimensions for each character of the actions. */
 
     CInternalData::BundleRequest request;
@@ -626,6 +629,7 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
     if (!tok.GetNextToken().GetWord(request.name)) return false;
     request.power = 1;
     request.simple = false;
+    request.generic = false;
     request.equivariant = equivariant;
     request.tangent = true;
     request.type = CInternalData::BUNDLE;
@@ -668,9 +672,11 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
     const bool twist = request.type != CInternalData::HODGE_DIAMOND && request.type != CInternalData::ENDOMORPHISMS;
     if (request.type == CInternalData::LINE_BUNDLE || (twist && tok.GetCurToken().GetSymbol(c) && c == '('))
         if (!ReadCharges(tok, request.charges)) return false;
-    if (request.type == CInternalData::ENDOMORPHISMS && tok.GetCurToken().GetWord(word) && word == "simple")
+    while (tok.GetCurToken().GetWord(word))
     {
-        request.simple = true;
+        bool &option = word == "generic" ? request.generic : request.simple;
+        if (option || (word != "generic" && (word != "simple" || request.type != CInternalData::ENDOMORPHISMS))) break;
+        option = true;
         tok.GetNextToken();
     }
     if (!ReadSymbol(tok, ';')) return false;
@@ -889,6 +895,13 @@ bool CInputFile::ParseInput(const char *pInputData)
     {
         if (request.tangent || !vMonadCharges.empty()) continue;
         ERR_OUT("The bundle '" << request.name << "' needs a 'monad' command.");
+        return false;
+    }
+    for (const auto &request : vBundleRequests)
+    {
+        // The pairs of maps with the product zero can form several families of different bundles.
+        if (!request.generic || request.tangent || !numMonadTrivial || vMonadConstraints.empty()) continue;
+        ERR_OUT("The word 'generic' is only available for monads with r = 0 or an empty second list.");
         return false;
     }
     uint64_t numCharacters = 1;
@@ -1150,6 +1163,19 @@ void CInternalData::GetCanonicalDivisor(i32vec64 &candiv_out) const
         for (size_t j=0; j<numGLSMch; j++)
             candiv_out.x[j] -= vCoords[i].GLSMch.x[j];
     }
+}
+
+
+vector<int32_t> CInternalData::CombineCharges(const vector<int32_t> &a, const vector<int32_t> &b, int sign) const
+{
+    vector<int32_t> out(a);
+    for (size_t j = 0; j < out.size(); ++j) out[j] += sign * b[j];
+    for (size_t j = numGLSMch; j < out.size(); ++j)
+    {
+        const int32_t order = vActions[j - numGLSMch].order;
+        out[j] = (out[j] % order + order) % order;
+    }
+    return out;
 }
 
 
