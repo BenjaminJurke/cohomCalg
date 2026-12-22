@@ -44,10 +44,11 @@ class CCohomology
     static std::string GetGroupDimensionsString(const std::vector<uint64_t> &CohomologyDimensions);
 	static std::string GetGroupDimensionsStringNoPadding(const std::vector<uint64_t> &CohomologyDimensions);
     std::string GetCohomologyString() const;
+    const std::vector<uint64_t> &GetDimensions() const { return CohomologyDims; }
 
     void PrintFullCohomologyMonomialMap(const CInternalData &id, const CMonomialsList &ml) const;
     static void PrintCohomologies(const std::vector<CCohomology> &cohomologies);
-    static void SummarizeCohomologies(const CInternalData &id, const std::vector<CCohomology> &cohomologies);
+    static void SummarizeCohomologies(const CInternalData &id, const std::vector<CCohomology> &cohomologies, const std::string &more);
     static void GetMathematicaCohomologiesList(const std::vector<CCohomology> &cohomologies, std::string &out);
 };
 
@@ -61,12 +62,13 @@ class CRationals
         std::string output, error;
     };
     static bool ComputeCohomology(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
-                                  const i32vec64 &divisor, bool dual, Messages &messages);
+                                  const i32vec64 &divisor, bool dual, bool equivariant, Messages &messages);
     static bool ComputeRequest(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
-                               const i32vec64 &divisor, Messages &messages);
+                               const i32vec64 &divisor, bool equivariant, Messages &messages);
 
   public:
-    static bool ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, std::vector<CCohomology> &out_cohomologies);
+    static bool ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, const std::vector<i32vec64> &divisors,
+                                    std::vector<CCohomology> &out_cohomologies, bool equivariant = false);
 };
 
 

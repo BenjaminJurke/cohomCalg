@@ -120,7 +120,7 @@ void CCohomology::PrintCohomologies(const vector<CCohomology> &cohomologies)
 }
 
 
-void CCohomology::SummarizeCohomologies(const CInternalData &id, const vector<CCohomology> &cohomologies)
+void CCohomology::SummarizeCohomologies(const CInternalData &id, const vector<CCohomology> &cohomologies, const string &more)
 {
     // Preserve the integrated format, with one {degree, factor * denominator}
     // entry for each nonzero contribution of each denominator.
@@ -141,7 +141,7 @@ void CCohomology::SummarizeCohomologies(const CInternalData &id, const vector<CC
         }
         MSG_OUT_NOENDL("}}");
     }
-    MSG_OUT_NOENDL("}");
+    MSG_OUT_NOENDL(more << "}");
 }
 
 
@@ -231,14 +231,25 @@ static bool ComputeHermiteForm(Matrix *charges, Matrix *&H)
 
 // Returns true if no integers, whatever their signs, have the degree of the divisor. PolyLib gives
 // no result in this case, which looks like an error.
-static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &divisor)
+static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &divisor, bool equivariant)
 {
-    const size_t n = id.GetNumCoordinates(), r = id.GetNumGLSMch();
+    // As in the lattice counter, each action adds an equation with one more unknown.
+    const size_t numCoords = id.GetNumCoordinates(), numCharges = id.GetNumGLSMch();
+    const size_t numActions = equivariant ? id.GetActions().size() : 0;
+    const size_t n = numCoords + numActions, r = numCharges + numActions;
     Matrix *charges = Matrix_Alloc(unsigned(r), unsigned(n)), *H = nullptr;
     if (!charges) return false;
     for (size_t j = 0; j < r; ++j)
-        for (size_t i = 0; i < n; ++i)
+        for (size_t i = 0; i < n; ++i) value_set_si(charges->p[j][i], 0);
+    for (size_t i = 0; i < numCoords; ++i)
+    {
+        for (size_t j = 0; j < numCharges; ++j)
             value_set_si(charges->p[j][i], id.GetInternalCoordData()[i].GLSMch.x[j]);
+        for (size_t j = 0; j < numActions; ++j)
+            value_set_si(charges->p[numCharges+j][i], id.GetActions()[j].weights[i]);
+    }
+    for (size_t j = 0; j < numActions; ++j)
+        value_set_si(charges->p[numCharges+j][numCoords+j], -id.GetActions()[j].order);
     const bool completed = ComputeHermiteForm(charges, H);
     Matrix_Free(charges);
     if (!completed) return false;
@@ -269,17 +280,19 @@ static mutex polylibAccess;
 // General fallback where projection would require too many inequalities or
 // large values. Dependent charges also end up here and lead to an error.
 static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
-                             const i32vec64 &divisor, uint64_t &out, string &error)
+                             const i32vec64 &divisor, bool equivariant, uint64_t &out, string &error)
 {
     lock_guard<mutex> lock(polylibAccess);
-    if (HasNoIntegerSolution(id, divisor))
+    if (HasNoIntegerSolution(id, divisor, equivariant))
     {
         out = 0;
         return true;
     }
 
     const auto &coords = id.GetInternalCoordData();
-    const size_t n = coords.size(), r = id.GetNumGLSMch();
+    const size_t numCoords = coords.size(), numCharges = id.GetNumGLSMch();
+    const size_t numActions = equivariant ? id.GetActions().size() : 0;
+    const size_t n = numCoords + numActions, r = numCharges + numActions;
     Matrix *P = Matrix_Alloc(unsigned(n + r), unsigned(n + 2));
     if (!P)
     {
@@ -289,11 +302,30 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
 
     // Replace each strictly negative exponent by -1-x_i. PolyLib's
     // equalities have the constant term in the final column.
-    for (size_t j = 0; j < r; ++j)
+    for (size_t j = 0; j < numActions; ++j)
+    {
+        // Choose all weights and the character between 0 and m-1, so that the
+        // variable t in w.x - m*t = c is never negative.
+        const auto &action = id.GetActions()[j];
+        const int64_t m = action.order;
+        int64_t rhs = divisor.x[numCharges+j];
+        Value *row = P->p[numCharges+j];
+        value_set_si(row[0], 0);
+        for (size_t i = 0; i < numCoords; ++i)
+        {
+            const bool negative = (support & coords[i].liVar) != 0;
+            const int64_t w = action.weights[i];
+            value_set_si(row[i+1], negative ? (m - w) % m : w);
+            if (negative) rhs += w;
+        }
+        value_set_si(row[numCoords+j+1], -m);
+        value_set_si(row[n+1], -(rhs % m));
+    }
+    for (size_t j = 0; j < numCharges; ++j)
     {
         int64_t rhs = divisor.x[j];
         value_set_si(P->p[j][0], 0);
-        for (size_t i = 0; i < n; ++i)
+        for (size_t i = 0; i < numCoords; ++i)
         {
             const bool negative = (support & coords[i].liVar) != 0;
             const int32_t q = coords[i].GLSMch.x[j];
@@ -366,6 +398,7 @@ namespace
         const CInternalData &id;
         const vector<CMonomialsList::Part> &parts;
         const i32vec64 &divisor;
+        const bool equivariant;
         LatticeCounter counter;
         vector<Conflict> conflicts;
         vector<const CohomGroups *> chosen;
@@ -380,8 +413,8 @@ namespace
         uint64_t projected = 0, fallbacks = 0;
         string error;
 
-        SupportSearch(const CInternalData &data, const CMonomialsList &ml, const i32vec64 &d)
-            : id(data), parts(ml.GetParts()), divisor(d), counter(data, d) {}
+        SupportSearch(const CInternalData &data, const CMonomialsList &ml, const i32vec64 &d, bool e)
+            : id(data), parts(ml.GetParts()), divisor(d), equivariant(e), counter(data, d, e) {}
 
         bool Run()
         {
@@ -461,7 +494,7 @@ namespace
                 case LatticeCounter::STOPPED:
                 case LatticeCounter::UNSUPPORTED:
                     ++fallbacks;
-                    if (!CountWithPolyLib(id, support, divisor, count, error)) return true;
+                    if (!CountWithPolyLib(id, support, divisor, equivariant, count, error)) return true;
                     break;
             }
             if (count)
@@ -477,11 +510,11 @@ namespace
 
 
 bool CRationals::ComputeCohomology(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
-                                   const i32vec64 &divisor, bool dual, Messages &messages)
+                                   const i32vec64 &divisor, bool dual, bool equivariant, Messages &messages)
 {
     // A denominator's lattice-point count is common to all its secondary
     // groups. Keep the two sets of counts separate for --checkserre.
-    SupportSearch search(id, ml, divisor);
+    SupportSearch search(id, ml, divisor, equivariant);
     if (!search.Run())
     {
         messages.error = search.error;
@@ -526,28 +559,36 @@ bool CRationals::ComputeCohomology(const CInternalData &id, const CMonomialsList
 
 
 bool CRationals::ComputeRequest(const CInternalData &id, const CMonomialsList &ml, CCohomology &result,
-                                const i32vec64 &divisor, Messages &messages)
+                                const i32vec64 &divisor, bool equivariant, Messages &messages)
 {
     const size_t numGLSMch = id.GetNumGLSMch();
     result.BundleGLSMch.assign(divisor.x, divisor.x + numGLSMch);
-    if (!ComputeCohomology(id, ml, result, divisor, false, messages)) return false;
+    if (!ComputeCohomology(id, ml, result, divisor, false, equivariant, messages)) return false;
     if (!CCmdLineArguments::GetCheckSerre()) return true;
 
     i32vec64 dual;
     id.GetCanonicalDivisor(dual);
     for (size_t j = 0; j < numGLSMch; ++j)
         dual.x[j] -= divisor.x[j];
-    return ComputeCohomology(id, ml, result, dual, true, messages);
+    for (size_t j = 0; equivariant && j < id.GetActions().size(); ++j)
+    {
+        const auto &action = id.GetActions()[j];
+        int64_t character = -int64_t(divisor.x[numGLSMch+j]);
+        for (int32_t weight : action.weights) character -= weight;
+        dual.x[numGLSMch+j] = int32_t((character % action.order + action.order) % action.order);
+    }
+    return ComputeCohomology(id, ml, result, dual, true, equivariant, messages);
 }
 
 
-bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, vector<CCohomology> &out_cohomologies)
+bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, const vector<i32vec64> &divisors,
+                                     vector<CCohomology> &out_cohomologies, bool equivariant)
 {
     /* This function makes a batch run through all the requested line bundle divisors specified
        by the input data. The computed data is then stored in an output vector of CCohomology classes.
        The requests are independent of each other. Each thread takes the next one that is left. */
 
-    const size_t numCohoms = id.GetNumTargetDivisors();
+    const size_t numCohoms = divisors.size();
     out_cohomologies.clear();
     out_cohomologies.resize(numCohoms);
 
@@ -572,7 +613,7 @@ bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsLi
             bool success = false;
             try
             {
-                success = ComputeRequest(id, ml, out_cohomologies[i], id.GetTargetDivisors()[i], messages[i]);
+                success = ComputeRequest(id, ml, out_cohomologies[i], divisors[i], equivariant, messages[i]);
             }
             catch (const exception &)
             {

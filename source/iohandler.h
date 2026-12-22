@@ -65,7 +65,35 @@ class CInternalData
 {
   friend class CInputFile;
 
+  public:
+    // A bundle on the common zero locus of the equations
+    enum BundleType { LINE_BUNDLE, BUNDLE, DUAL_BUNDLE, POWER_OF_DUAL, ENDOMORPHISMS, HODGE_DIAMOND };
+    struct BundleRequest
+    {
+        BundleType type;
+        std::string name;
+        bool tangent;                   // or the monad
+        size_t power;                   // for POWER_OF_DUAL
+        bool simple;                    // the only endomorphisms are multiples of the identity
+        std::vector<int32_t> charges;   // of the line bundle, or of a twist
+        bool equivariant;               // separate dimensions for each character of the action
+    };
+
+    // The generator of a cyclic group multiplies each coordinate by a power of
+    // exp(2 pi i / order). The equations are multiplied by such powers, too.
+    struct Action
+    {
+        int32_t order;
+        std::vector<int32_t> weights;   // of the coordinates
+        std::vector<int32_t> equations;
+    };
+
   private:
+    std::vector<std::vector<int32_t> > vEquations, vMonadCharges, vMonadConstraints;
+    uint64_t numMonadTrivial;
+    std::vector<BundleRequest> vBundleRequests;
+    std::vector<Action> vActions;
+
     // The input data
     std::vector<InternalCoordData> vCoords;         // The coordinates/vertices
     std::vector<uint64_t>          vSRgens;         // The Stanley-Reisner ideal generators
@@ -109,6 +137,13 @@ class CInternalData
     inline const std::vector<i32vec64> &         GetTargetDivisors() const    { return vTargetDivisors; };
 
     void GetCanonicalDivisor(i32vec64 &candiv_out) const;
+
+    const std::vector<std::vector<int32_t> > &GetEquations() const        { return vEquations; }
+    const std::vector<std::vector<int32_t> > &GetMonadCharges() const     { return vMonadCharges; }
+    const std::vector<std::vector<int32_t> > &GetMonadConstraints() const { return vMonadConstraints; }
+    uint64_t GetMonadTrivial() const                                      { return numMonadTrivial; }
+    const std::vector<BundleRequest> &GetBundleRequests() const           { return vBundleRequests; }
+    const std::vector<Action> &GetActions() const                         { return vActions; }
 
     // Data input
     bool ReadAndParseInputFile(std::string strFileName, std::string strAppend);

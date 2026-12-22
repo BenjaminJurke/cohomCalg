@@ -390,14 +390,24 @@ static bool AreIndependent(vector<vector<int64_t> > rows)
     return rank == rows.size();
 }
 
-LatticeCounter::LatticeCounter(const CInternalData &id, const i32vec64 &divisor)
+LatticeCounter::LatticeCounter(const CInternalData &id, const i32vec64 &divisor, bool equivariant)
 {
-    const size_t n = id.GetNumCoordinates();
+    // Each action of order m adds the equation w.x - m*t = c with an integer t
+    // that has no sign condition.
+    const size_t coordinates = id.GetNumCoordinates(), charge = id.GetNumGLSMch();
+    const size_t actions = equivariant ? id.GetActions().size() : 0, n = coordinates + actions;
     const Row zero{vector<int64_t>(n), 0, 0};
-    vector<Row> equations(id.GetNumGLSMch(), zero);
-    for (size_t j = 0; j < equations.size(); ++j)
+    vector<Row> equations(charge + actions, zero);
+    for (size_t j = 0; j < actions; ++j)
     {
-        for (size_t i = 0; i < n; ++i)
+        const auto &action = id.GetActions()[j];
+        for (size_t i = 0; i < coordinates; ++i) equations[charge+j].a[i] = action.weights[i];
+        equations[charge+j].a[coordinates+j] = -int64_t(action.order);
+        equations[charge+j].rhs = divisor.x[charge+j];
+    }
+    for (size_t j = 0; j < charge; ++j)
+    {
+        for (size_t i = 0; i < coordinates; ++i)
             equations[j].a[i] = id.GetInternalCoordData()[i].GLSMch.x[j];
         equations[j].rhs = divisor.x[j];
     }
@@ -423,10 +433,10 @@ LatticeCounter::LatticeCounter(const CInternalData &id, const i32vec64 &divisor)
             }
     }
 
-    // Each of the first n rows tests whether an original exponent is >= 0.
+    // Each of the first rows tests whether an original exponent is >= 0.
     // Keep these tests in the free variables as the equations are reduced.
-    vector<Row> constraints(n, zero);
-    for (size_t i = 0; i < n; ++i)
+    vector<Row> constraints(coordinates, zero);
+    for (size_t i = 0; i < coordinates; ++i)
     {
         constraints[i].a[i] = 1;
         constraints[i].origin = id.GetInternalCoordData()[i].liVar;
@@ -456,7 +466,7 @@ LatticeCounter::LatticeCounter(const CInternalData &id, const i32vec64 &divisor)
 // variables or retains the equation. Returns false on overflow risk.
 bool LatticeCounter::Solve(vector<Row> &equations, vector<Row> &constraints, bool change, bool &changed)
 {
-    const size_t n = constraints.size();
+    const size_t n = constraints.front().a.size();
     vector<bool> active(n, true);
     bool solvable = true;
 

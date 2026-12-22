@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Bundles on complete intersections in toric varieties.
+#include "koszul.h"
+
+#include <algorithm>
+#include <sstream>
+#include <stdexcept>
+#include "main.h"
+#include "rationals.h"
+
+using namespace std;
+
+CKoszul::Charges CKoszul::Combine(const Charges &a, const Charges &b, int sign) const
+{
+    Charges out(a);
+    for (size_t j = 0; j < out.size(); ++j) out[j] += sign * b[j];
+    for (size_t j = id.GetNumGLSMch(); j < out.size(); ++j)
+    {
+        const int32_t order = id.GetActions()[j - id.GetNumGLSMch()].order;
+        out[j] = (out[j] % order + order) % order;
+    }
+    return out;
+}
+
+// The rank of the symmetric power S^k O^r
+uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
+{
+    if (!r) return !k;
+    uint64_t out = 1;
+    for (uint64_t i = 1; i <= k; ++i)
+    {
+        if (out > UINT64_MAX / (r + i)) throw overflow_error("too many line bundles");
+        out = out * (r + i - 1) / i;
+    }
+    return out;
+}
+
+// The exterior or symmetric power of a sum of line bundles
+CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool symmetric) const
+{
+    vector<Twists> powers(k + 1);
+    if (bundles.empty()) return Twists();    // the caller treats k = 0
+    powers[0][Charges(bundles[0].size(), 0)] = 1;
+    for (const auto &bundle : bundles)
+        for (size_t i = 0; i < k; ++i)
+        {
+            // For the symmetric power, powers[j] already contains this bundle.
+            const size_t j = symmetric ? i : k - 1 - i;
+            for (const auto &entry : Twists(powers[j])) powers[j + 1][Combine(entry.first, bundle, 1)] += entry.second;
+        }
+    return powers[k];
+}
+
+CKoszul::CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withAction)
+    : id(data), ambient(a), equivariant(withAction), equations(data.GetEquations()), dimX(data.GetDimension()),
+      dimS(dimX - equations.size()), isTangent(tangent),
+      canonical(data.GetNumGLSMch() + (withAction ? data.GetActions().size() : 0), 0)
+{
+    vector<Charges> coordinates;
+    for (const auto &coordinate : id.GetInternalCoordData())
+        coordinates.push_back(Charges(coordinate.GLSMch.x, coordinate.GLSMch.x + id.GetNumGLSMch()));
+    if (equivariant)
+        for (const auto &action : id.GetActions())
+        {
+            for (size_t i = 0; i < coordinates.size(); ++i) coordinates[i].push_back(action.weights[i]);
+            for (size_t i = 0; i < equations.size(); ++i) equations[i].push_back(action.equations[i]);
+        }
+    for (const auto &coordinate : coordinates) canonical = Combine(canonical, coordinate, -1);
+    for (const auto &equation : equations) canonical = Combine(canonical, equation, 1);
+    if (tangent)
+        monad = Monad{coordinates, equations, id.GetNumGLSMch()};
+    else
+        monad = Monad{id.GetMonadCharges(), id.GetMonadConstraints(), id.GetMonadTrivial()};
+    rank = monad.N.size() - monad.M.size() - monad.r;
+    determinant.assign(canonical.size(), 0);
+    for (const auto &charges : monad.N) determinant = Combine(determinant, charges, 1);
+    for (const auto &charges : monad.M) determinant = Combine(determinant, charges, -1);
+}
+
+Cohomology CKoszul::Unknown(size_t dimension)
+{
+    Cohomology out(dimX + 1);
+    for (size_t i = 0; i <= dimension && !ambient.collecting; ++i) out[i] = system.NewUnknown();
+    return out;
+}
+
+Cohomology CKoszul::Times(uint64_t factor, const Cohomology &a)
+{
+    Cohomology out(a.size());
+    AddTo(out, a, factor);
+    return out;
+}
+
+void CKoszul::AddTo(Cohomology &sum, const Cohomology &a, uint64_t factor)
+{
+    if (factor > uint64_t(INT64_MAX)) throw overflow_error("too many line bundles");
+    for (size_t i = 0; i < sum.size(); ++i) sum[i].Add(a[i], int64_t(factor));
+}
+
+Cohomology CKoszul::OnX(const Twists &twists)
+{
+    Cohomology out(dimX + 1);
+    for (const auto &entry : twists)
+        if (ambient.collecting)
+            ambient.needed.insert(entry.first);
+        else
+        {
+            const auto &dimensions = ambient.known.at(entry.first);
+            for (size_t i = 0; i <= dimX; ++i)
+            {
+                if (dimensions[i] > uint64_t(INT64_MAX)) throw overflow_error("dimension too large");
+                out[i].Add(LinearForm(int64_t(dimensions[i])), int64_t(entry.second));
+            }
+        }
+    return out;
+}
+
+Cohomology CKoszul::OnS(const Twists &twists, const Charges &twist)
+{
+    Cohomology out(dimX + 1);
+    for (const auto &entry : twists) AddTo(out, Get(LINE, Combine(entry.first, twist, 1)), entry.second);
+    return out;
+}
+
+// The kernel of a surjective map B -> C between bundles on S
+Cohomology CKoszul::Kernel(const Cohomology &b, const Cohomology &c)
+{
+    const Cohomology a = Unknown(dimS);
+    if (!ambient.collecting) system.RequireExact(a, b, c);
+    return a;
+}
+
+// The cokernel of an injective map A -> B between bundles on S
+Cohomology CKoszul::Cokernel(const Cohomology &a, const Cohomology &b)
+{
+    const Cohomology c = Unknown(dimS);
+    if (!ambient.collecting) system.RequireExact(a, b, c);
+    return c;
+}
+
+// h^i(a) = h^(d-i)(b)
+void CKoszul::RequireDual(const Cohomology &a, const Cohomology &b)
+{
+    for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(a[i] - b[dimS-i]);
+}
+
+const Cohomology &CKoszul::Get(Kind kind, const Charges &twist, size_t power)
+{
+    const Key key(kind, power, twist);
+    const auto it = known.find(key);
+    if (it != known.end()) return it->second;
+    const Cohomology value = Compute(kind, twist, power);
+    known[key] = value;
+
+    // Serre duality on S. This often fixes unknowns, because the sequences for
+    // the dual bundle are different ones.
+    const map<Kind, Kind> dual = {{LINE, LINE}, {SUM_E, SUM_E_DUAL}, {SUM_E_DUAL, SUM_E},
+                                  {BUNDLE, BUNDLE_DUAL}, {BUNDLE_DUAL, BUNDLE}};
+    const auto partner = dual.find(kind);
+    if (partner != dual.end())
+        RequireDual(value, Get(partner->second, Combine(canonical, twist, -1)));
+
+    // With the rank n of V, L^n V = det V and L^(n-1) V* = V x det V*.
+    const auto requireEqual = [&](const Cohomology &other)
+    {
+        for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(value[i] - other[i]);
+    };
+    if (kind == BUNDLE || kind == BUNDLE_DUAL)
+    {
+        const Charges other = Combine(twist, determinant, kind == BUNDLE ? 1 : -1);
+        if (!rank) requireEqual(Cohomology(dimX + 1));
+        if (rank == 1) requireEqual(Get(LINE, other));
+        if (rank == 2) requireEqual(Get(kind == BUNDLE ? BUNDLE_DUAL : BUNDLE, other));
+        if (rank == 3 && kind == BUNDLE) requireEqual(Get(POWER_DUAL, other, 2));
+    }
+    if (kind == POWER_DUAL && power > 1 && power < rank)
+        RequireDual(value, Get(POWER_DUAL, Combine(Combine(canonical, twist, -1), determinant, 1), rank - power));
+    return known[key];
+}
+
+Cohomology CKoszul::Compute(Kind kind, const Charges &twist, size_t power)
+{
+    vector<Charges> minusN, minusM;
+    const Charges zero(twist.size(), 0);
+    for (const auto &charges : monad.N) minusN.push_back(Combine(zero, charges, -1));
+    for (const auto &charges : monad.M) minusM.push_back(Combine(zero, charges, -1));
+    switch (kind)
+    {
+        case LINE:
+        {
+            // The Koszul resolution of O_S by the exterior powers of the sum of
+            // O(-F). Split it into short sequences from the left.
+            Cohomology left;
+            for (size_t k = equations.size() + 1; k-- > 0; )
+            {
+                Twists term;
+                if (k)
+                    for (const auto &entry : Power(equations, k, false)) term[Combine(twist, entry.first, -1)] = entry.second;
+                else
+                    term[twist] = 1;
+                const Cohomology middle = OnX(term);
+                if (left.empty())
+                {
+                    left = middle;
+                    continue;
+                }
+                // Except for the last one these are sheaves on X.
+                const Cohomology next = Unknown(k ? dimX : dimS);
+                if (!ambient.collecting) system.RequireExact(left, middle, next);
+                left = next;
+            }
+            return left;
+        }
+        // The compiler chooses the order of function arguments. Local variables
+        // keep the numbers of the unknowns the same everywhere.
+        case SUM_E:
+        {
+            const Cohomology trivial = Times(monad.r, Get(LINE, twist));
+            return Cokernel(trivial, OnS(Power(monad.N, 1, false), twist));
+        }
+        case SUM_E_DUAL:
+        {
+            const Cohomology trivial = Times(monad.r, Get(LINE, twist));
+            return Kernel(OnS(Power(minusN, 1, false), twist), trivial);
+        }
+        case BUNDLE:
+        {
+            const Cohomology e = Get(SUM_E, twist);
+            return Kernel(e, OnS(Power(monad.M, 1, false), twist));
+        }
+        case BUNDLE_DUAL:
+        {
+            const Cohomology e = Get(SUM_E_DUAL, twist);
+            return Cokernel(OnS(Power(minusM, 1, false), twist), e);
+        }
+        case POWER_E_DUAL:
+        {
+            // 0 -> L^p E* -> L^p A -> L^(p-1) A x O^r -> ... -> S^p O^r -> 0
+            // with A = sum O(-N). Split it from the right.
+            if (!power) return Get(LINE, twist);
+            if (power == 1) return Get(SUM_E_DUAL, twist);
+            Cohomology right = Times(SymmetricRank(monad.r, power), Get(LINE, twist));
+            for (size_t k = 1; k <= power; ++k)
+                right = Kernel(Times(SymmetricRank(monad.r, power - k), OnS(Power(minusN, k, false), twist)), right);
+            return right;
+        }
+        case POWER_DUAL:
+        {
+            // 0 -> S^p B -> S^(p-1) B x E* -> ... -> L^p E* -> L^p V* -> 0
+            // with B = sum O(-M). Split it from the left.
+            if (!power) return Get(LINE, twist);
+            if (power > rank) return Cohomology(dimX + 1);
+            if (power == rank) return Get(LINE, Combine(twist, determinant, -1));
+            if (power == 1) return Get(BUNDLE_DUAL, twist);
+            if (minusM.empty()) return Get(POWER_E_DUAL, twist, power);
+            Cohomology left = OnS(Power(minusM, power, true), twist);
+            for (size_t k = 1; k <= power; ++k)
+            {
+                Cohomology middle(dimX + 1);
+                if (k == power)
+                    middle = Get(POWER_E_DUAL, twist, power);
+                else
+                    for (const auto &entry : Power(minusM, power - k, true))
+                        AddTo(middle, Get(POWER_E_DUAL, Combine(entry.first, twist, 1), k), entry.second);
+                left = Cokernel(left, middle);
+            }
+            return left;
+        }
+    }
+    return Cohomology();
+}
+
+// At least the given number of rows h^{p,0}, h^{p,1}, ... for p = 0, 1, ...
+vector<Cohomology> CKoszul::HodgeNumbers(size_t rows, const Charges &character)
+{
+    // Complex conjugation and Serre duality both lead to the dual character.
+    const Charges dual = Combine(Charges(canonical.size(), 0), character, -1);
+    const auto table = [&](const Charges &c)
+    {
+        vector<Cohomology> hodge(dimS + 1);
+        for (size_t p = 0; p <= dimS; ++p)
+            hodge[p] = p < rows ? Get(POWER_DUAL, c, p) : Unknown(dimS);
+        return hodge;
+    };
+    const vector<Cohomology> hodge = table(character), other = dual == character ? hodge : table(dual);
+    for (size_t p = 0; p <= dimS && !ambient.collecting; ++p)
+        for (size_t q = 0; q <= dimS; ++q)
+        {
+            system.RequireZero(hodge[p][q] - other[q][p]);
+            system.RequireZero(hodge[p][q] - other[dimS-p][dimS-q]);
+        }
+    return hodge;
+}
+
+// In K-theory, L^p V* is the sum of (-1)^j L^i N* x S^j (M* + O^r) for i+j = p.
+// For the rank n of a bundle, it is the determinant for p = n and vanishes
+// for p > n. Not every list of charges passes this test.
+void CKoszul::CheckMonad()
+{
+    const Charges zero(canonical.size(), 0);
+    vector<Charges> minusN, others(monad.r, zero);
+    for (const auto &charges : monad.N) minusN.push_back(Combine(zero, charges, -1));
+    for (const auto &charges : monad.M) others.push_back(Combine(zero, charges, -1));
+    const auto euler = [&](const Charges &charges)
+    {
+        LinearForm sum;
+        const Cohomology value = Get(LINE, charges);
+        for (size_t i = 0; i <= dimS; ++i) sum.Add(value[i], i % 2 ? -1 : 1);
+        return system.Reduce(sum);
+    };
+    for (size_t p = rank; p <= dimS; ++p)
+    {
+        LinearForm sum;
+        for (size_t j = 0; j <= p; ++j)
+        {
+            const Twists first = p > j ? Power(minusN, p - j, false) : Twists{{zero, 1}};
+            const Twists second = j ? Power(others, j, true) : Twists{{zero, 1}};
+            for (const auto &a : first)
+                for (const auto &b : second)
+                    sum.Add(euler(Combine(a.first, b.first, 1)),
+                            Rational(int64_t(a.second)) * Rational(int64_t(b.second)) * Rational(j % 2 ? -1 : 1));
+        }
+        if (p == rank) sum.Add(euler(Combine(zero, determinant, -1)), -1);
+        if (!ambient.collecting && !sum.IsZero())
+            throw domain_error("There is no bundle for the charges of the monad. The Euler characteristic of its exterior "
+                               "power " + to_string(p) + " would be wrong.");
+    }
+}
+
+// V x V* from the products of the sequences for V and V*
+Cohomology CKoszul::Endomorphisms(bool simple, const Charges &character, bool withDual)
+{
+    if (!rank) return Cohomology(dimX + 1);
+    if (rank == 1) return Get(LINE, character);
+    Cohomology eTimesM(dimX + 1), nTimesE(dimX + 1), mTimesV(dimX + 1);
+    for (const auto &m : monad.M) AddTo(eTimesM, Get(SUM_E, Combine(character, m, -1)), 1);
+    for (const auto &n : monad.N) AddTo(nTimesE, Get(SUM_E_DUAL, Combine(character, n, 1)), 1);
+    for (const auto &m : monad.M) AddTo(mTimesV, Get(BUNDLE_DUAL, Combine(character, m, 1)), 1);
+    const Cohomology eTimesE = Cokernel(Times(monad.r, Get(SUM_E_DUAL, character)), nTimesE);
+    const Cohomology eTimesV = Cokernel(eTimesM, eTimesE);
+    const Cohomology end = Kernel(eTimesV, mTimesV);
+    if (ambient.collecting) return end;
+    const Charges dual = Combine(canonical, character, -1);
+    if (dual == character)
+    {
+        RequireDual(eTimesE, eTimesE);
+        RequireDual(end, end);
+    }
+    // The multiples of the identity split off.
+    const Cohomology &structure = Get(LINE, character);
+    for (size_t i = 0; i <= dimS; ++i) system.RequireNonNegative(end[i] - structure[i]);
+    const bool invariant = character == Charges(character.size(), 0);
+    if (simple) system.RequireZero(end[0] - LinearForm(invariant ? 1 : 0));
+    // Without a twist, the dual of End x K only differs in the character.
+    if (withDual && dual != character && equal(dual.begin(), dual.begin() + id.GetNumGLSMch(), character.begin()))
+        RequireDual(end, Endomorphisms(simple, dual, false));
+    return end;
+}
+
+CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request)
+{
+    Result result;
+    result.name = request.name;
+    const size_t numCharges = id.GetNumGLSMch();
+    const Charges twist = request.charges.empty() ? Charges(canonical.size(), 0) : request.charges;
+    const bool twisted = count(twist.begin(), twist.begin() + numCharges, 0) != ptrdiff_t(numCharges);
+    ostringstream name;
+    name << request.name;
+    if (twisted || request.type == CInternalData::LINE_BUNDLE)
+    {
+        name << (request.type == CInternalData::LINE_BUNDLE ? "(" : " x O(");
+        for (size_t j = 0; j < numCharges; ++j) name << (j ? "," : "") << twist[j];
+        name << ")";
+    }
+    for (size_t j = numCharges; j < twist.size(); ++j) name << (j > numCharges ? "," : ", character ") << twist[j];
+    result.name = name.str();
+    vector<Cohomology> hodge;
+    switch (request.type)
+    {
+        case CInternalData::LINE_BUNDLE:
+            result.rows.push_back(Get(LINE, twist));
+            break;
+        case CInternalData::BUNDLE:
+        case CInternalData::DUAL_BUNDLE:
+            if (isTangent && !twisted) hodge = HodgeNumbers(2, twist);
+            result.rows.push_back(Get(request.type == CInternalData::BUNDLE ? BUNDLE : BUNDLE_DUAL, twist));
+            break;
+        case CInternalData::POWER_OF_DUAL:
+            if (isTangent && !twisted) hodge = HodgeNumbers(max<size_t>(request.power, dimS / 2) + 1, twist);
+            result.rows.push_back(Get(POWER_DUAL, twist, request.power));
+            break;
+        case CInternalData::ENDOMORPHISMS:
+            if (isTangent) hodge = HodgeNumbers(2, twist);
+            result.rows.push_back(Endomorphisms(request.simple, twist, true));
+            break;
+        case CInternalData::HODGE_DIAMOND:
+            result.rows = HodgeNumbers(max<size_t>(3, dimS / 2 + 1), twist);
+            break;
+    }
+    if (ambient.collecting) return result;
+
+    system.Simplify();
+    if (!system.IsConsistent()) throw domain_error("");
+    return Describe(result.rows, result.name);
+}
+
+// The first entries that do not depend on each other become the parameters.
+CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
+{
+    // Each step solves for one unknown of the system: pivot = value - rest,
+    // where value depends on the parameters.
+    struct Step
+    {
+        size_t pivot;
+        LinearForm rest, value;
+    };
+    vector<Step> steps;
+    Result result;
+    result.name = name;
+    for (auto &row : rows)
+    {
+        row.resize(dimS + 1);
+        for (auto &entry : row)
+        {
+            const LinearForm form = system.Reduce(entry);
+            LinearForm rest = form, value;
+            for (const auto &step : steps)
+            {
+                const auto term = rest.terms.find(step.pivot);
+                if (term == rest.terms.end()) continue;
+                const Rational factor = term->second;
+                rest.Add(step.rest, -factor);
+                value.Add(step.value, factor);
+            }
+            if (rest.IsConstant())
+            {
+                entry = value + rest;
+                if (entry.IsConstant() && (entry.constant.Den() != 1 || entry.constant.Sign() < 0)) throw domain_error("");
+                continue;
+            }
+            const size_t parameter = steps.size();
+            LinearForm parameterForm;
+            parameterForm.terms[parameter] = 1;
+            const Rational scale = Rational(1) / rest.terms.begin()->second;
+            steps.push_back(Step{rest.terms.begin()->first, scale * rest, scale * (parameterForm - value)});
+            entry = parameterForm;
+            result.names[parameter] = "a" + to_string(parameter + 1);
+            result.ranges[parameter] = system.GetRange(form);
+        }
+    }
+    result.rows = rows;
+    return result;
+}
+
+bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vector<Result> &out)
+{
+    // Treat each character as a request of its own.
+    vector<CInternalData::BundleRequest> requests;
+    for (auto request : id.GetBundleRequests())
+    {
+        const auto &actions = id.GetActions();
+        if (!request.equivariant)
+        {
+            requests.push_back(request);
+            continue;
+        }
+        request.charges.resize(id.GetNumGLSMch() + actions.size(), 0);
+        for (size_t j = 0; j <= actions.size(); )
+        {
+            if (!j) requests.push_back(request);
+            // Count up from the last character.
+            if (j == actions.size()) break;
+            int32_t &character = request.charges[request.charges.size() - 1 - j];
+            if (++character < actions[actions.size() - 1 - j].order)
+                j = 0;
+            else
+            {
+                character = 0;
+                ++j;
+            }
+        }
+    }
+
+    Ambient ambients[2];
+    const auto run = [&](const CInternalData::BundleRequest &request)
+    {
+        CKoszul koszul(id, ambients[request.equivariant], request.tangent, request.equivariant);
+        for (const auto &equation : koszul.equations) koszul.OnX(Twists{{equation, 1}});
+        if (!request.tangent && ambients[0].collecting) CKoszul(id, ambients[0], false, false).CheckMonad();
+        return koszul.Run(request);
+    };
+    if (requests.empty()) return true;
+    for (const auto &request : requests) run(request);
+
+    for (bool equivariant : {false, true})
+    {
+        Ambient &ambient = ambients[equivariant];
+        vector<i32vec64> divisors;
+        for (const auto &charges : ambient.needed)
+        {
+            i32vec64 divisor;
+            divisor.Clear();
+            copy(charges.begin(), charges.end(), divisor.x);
+            divisors.push_back(divisor);
+        }
+        if (divisors.empty()) continue;
+        CONSOLE_MSG_OUT(divisors.size() << " line bundles on the ambient space are needed.");
+        vector<CCohomology> cohomologies;
+        if (!CRationals::ComputeCohomologies(id, ml, divisors, cohomologies, equivariant)) return false;
+        size_t i = 0;
+        for (const auto &charges : ambient.needed) ambient.known[charges] = cohomologies[i++].GetDimensions();
+    }
+    ambients[0].collecting = ambients[1].collecting = false;
+
+    // A line bundle without sections has no equation.
+    for (const auto &equation : id.GetEquations())
+        if (!ambients[0].needed.empty() && !ambients[0].known.at(equation)[0])
+        {
+            ERR_OUT("There is no polynomial with the charges of an equation of the subvariety.");
+            return false;
+        }
+    string monadError;
+    try
+    {
+        if (!id.GetMonadCharges().empty() && !ambients[0].needed.empty()) CKoszul(id, ambients[0], false, false).CheckMonad();
+    }
+    catch (const domain_error &e)
+    {
+        monadError = e.what();
+    }
+
+    for (auto request : requests)
+    {
+        Result result;
+        try
+        {
+            if (!request.tangent && !monadError.empty()) throw domain_error(monadError);
+            result = run(request);
+        }
+        catch (const domain_error &e)
+        {
+            result.error = e.what();
+            if (result.error.empty())
+                result.error = "The exact sequences have no solution. Either the equations do not define a complete intersection, "
+                               "or it is singular, or the bundle does not exist.";
+            if (request.simple && monadError.empty())
+                try
+                {
+                    request.simple = false;
+                    run(request);
+                    result.error = "The bundle is not simple.";
+                }
+                catch (const exception &) {}
+        }
+        catch (const overflow_error &e)
+        {
+            result.error = string("Arithmetic overflow: ") + e.what() + ".";
+        }
+        if (!result.error.empty()) result.name = request.name;
+        out.push_back(result);
+    }
+    return true;
+}
+
+static string FormToString(const LinearForm &form, const map<size_t, string> &names)
+{
+    ostringstream out;
+    const auto fraction = [](const Rational &x)
+    {
+        return to_string(x.Num()) + (x.Den() == 1 ? "" : "/" + to_string(x.Den()));
+    };
+    bool first = true;
+    if (form.constant.Sign() || form.terms.empty())
+    {
+        out << fraction(form.constant);
+        first = false;
+    }
+    for (const auto &term : form.terms)
+    {
+        if (term.second.Sign() < 0) out << "-";
+        else if (!first) out << "+";
+        const Rational size = term.second.Sign() < 0 ? -term.second : term.second;
+        if (!(size == Rational(1))) out << fraction(size) << "*";
+        out << names.at(term.first);
+        first = false;
+    }
+    return out.str();
+}
+
+static string RowToString(const Cohomology &row, const map<size_t, string> &names, const char *separator)
+{
+    string out;
+    for (size_t i = 0; i < row.size(); ++i) out += (i ? separator : "") + FormToString(row[i], names);
+    return out;
+}
+
+void CKoszul::Print(const CInternalData &id, const vector<Result> &results)
+{
+    MSG_OUT("Cohomology on the " << (id.GetEquations().empty() ? "ambient space:" : "complete intersection S:"));
+    MSG_OUT("==========================================");
+    for (const auto &result : results)
+    {
+        if (!result.error.empty())
+            MSG_OUT("    " << result.name << ": " << result.error);
+        else if (result.rows.size() == 1)
+            MSG_OUT("    dim H^i(S; " << result.name << ") = (" << RowToString(result.rows[0], result.names, ", ") << ")");
+        else
+        {
+            MSG_OUT("    " << result.name << ", h^{p,0}, h^{p,1}, ... for p = 0, 1, ...");
+            LinearForm euler;
+            for (size_t p = 0; p < result.rows.size(); ++p)
+            {
+                MSG_OUT("        " << RowToString(result.rows[p], result.names, "  "));
+                for (size_t q = 0; q < result.rows[p].size(); ++q) euler.Add(result.rows[p][q], (p + q) % 2 ? -1 : 1);
+            }
+            MSG_OUT("        Euler characteristic " << FormToString(euler, result.names));
+        }
+        for (const auto &range : result.ranges)
+            if (range.second.bounded)
+                MSG_OUT("        " << range.second.low << " <= " << result.names.at(range.first) << " <= " << range.second.high);
+            else
+                MSG_OUT("        " << range.second.low << " <= " << result.names.at(range.first));
+        MSG_OUT("");
+    }
+}
+
+// {"name",{dimensions},{{unknown,low,high},...}} for each request
+string CKoszul::Summarize(const vector<Result> &results)
+{
+    ostringstream out;
+    for (const auto &result : results)
+    {
+        if (!result.error.empty())
+        {
+            out << ",{\"" << result.name << "\",{False,\"" << result.error << "\"}}";
+            continue;
+        }
+        out << ",{\"" << result.name << "\",{";
+        for (size_t p = 0; p < result.rows.size(); ++p)
+            out << (p ? "," : "") << (result.rows.size() > 1 ? "{" : "") << RowToString(result.rows[p], result.names, ",")
+                << (result.rows.size() > 1 ? "}" : "");
+        out << "},{";
+        const char *separator = "";
+        for (const auto &range : result.ranges)
+        {
+            out << separator << "{" << result.names.at(range.first) << "," << range.second.low << ","
+                << (range.second.bounded ? to_string(range.second.high) : "Infinity") << "}";
+            separator = ",";
+        }
+        out << "}}";
+    }
+    return out.str();
+}

@@ -25,6 +25,7 @@
 #include "main.h"
 #include "secondarycohom.h"
 #include "rationals.h"
+#include "koszul.h"
 #include "iohandler.h"
 #include "platform.h"
 
@@ -35,7 +36,7 @@ using namespace std;
 
 
 #define APP_NAME      "cohomCalg"
-#define APP_VERSION   "0.42"
+#define APP_VERSION   "0.50"
 #define APP_AUTHOR    "author: Benjamin Jurke (mail@benjaminjurke.com)" << std::endl << "    Based on the algorithm detailed in arXiv:1003.5217"
 #define APP_PLATFORM  APP_TARGET_OS << " " << APP_ARCH
 
@@ -558,7 +559,9 @@ static int RunApplication(int argc, char *argv[])
     ts.t30RationalsCountStart = Clock::now();
 
     vector<CCohomology> cohom;
-    if (!CRationals::ComputeCohomologies(id, seccohom.GetMonomialsList(), cohom))
+    vector<CKoszul::Result> bundles;
+    if (!CRationals::ComputeCohomologies(id, seccohom.GetMonomialsList(), id.GetTargetDivisors(), cohom) ||
+        !CKoszul::ComputeAll(id, seccohom.GetMonomialsList(), bundles))
     {
 		if (CCmdLineArguments::GetVerboseLevel() < -5)
 			MSG_OUT_NOENDL("{False,\"Internal error while computing the cohomology\"}");
@@ -602,10 +605,13 @@ static int RunApplication(int argc, char *argv[])
         MSG_OUT("");
     }
 
-	if (!CCmdLineArguments::GetIntegratedRun())
-		CCohomology::PrintCohomologies(cohom);
+	if (CCmdLineArguments::GetIntegratedRun())
+		CCohomology::SummarizeCohomologies(id, cohom, CKoszul::Summarize(bundles));
 	else
-		CCohomology::SummarizeCohomologies(id, cohom);
+	{
+		if (!cohom.empty()) CCohomology::PrintCohomologies(cohom);
+		if (!bundles.empty()) CKoszul::Print(id, bundles);
+	}
 
     ts.t99AllDone = Clock::now();
 

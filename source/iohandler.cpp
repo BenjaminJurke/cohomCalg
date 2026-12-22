@@ -33,6 +33,7 @@ using namespace std;
 
 #define MAX_INPUT_LINES   10000         // Maximal number of lines read from an input file
 #define MAX_GLSM_RANGE    (1024*1024)   // GLSM charges may range from -(val) to +(val)
+#define MAX_ORDER         10000         // Largest order of a group that acts on the coordinates
 #define MAX_COMBINATIONS  100000        // Do not list or save more combinations of independent parts
 
 
@@ -52,8 +53,22 @@ class CInputFile
     vector< vector<string> >       vSRideal;        // Stanley-Reisner ideal generators
     vector< vector<int32_t> >      vAmbientCohoms;  // Requested ambient cohomologies
     size_t                         numGLSMch;       // Number of GLSM charges (for syntax check)
+    vector< vector<int32_t> >      vEquations, vMonadCharges, vMonadConstraints;
+    uint64_t                       numMonadTrivial;
+    vector<CInternalData::BundleRequest> vBundleRequests;
+    vector<CInternalData::Action>  vActions;        // The weights are in the order of the vertices
+    vector<string>                 vNames;
 
   private:
+    static bool ReadCharacters(CTokenizer &tok, int64_t order, vector<int32_t> &out);
+    bool ParseActionCommand(CTokenizer &tok);
+    bool ReadCharges(CTokenizer &tok, vector<int32_t> &out);
+    bool ReadListOfCharges(CTokenizer &tok, vector< vector<int32_t> > &out);
+    static bool ReadSymbol(CTokenizer &tok, char expected);
+    bool ParseSubvarietyCommand(CTokenizer &tok);
+    bool ParseMonadCommand(CTokenizer &tok);
+    bool ParseCohomCommand(CTokenizer &tok, bool equivariant);
+
     // The internal parsing functions
     bool ParseVertexCommand(CTokenizer &tok);
     bool ParseSRidealCommand(CTokenizer &tok);
@@ -87,6 +102,13 @@ void CInputFile::Clear()
     vSRideal.clear();
     vAmbientCohoms.clear();
     numGLSMch = 0;
+    vEquations.clear();
+    vMonadCharges.clear();
+    vMonadConstraints.clear();
+    numMonadTrivial = 0;
+    vBundleRequests.clear();
+    vActions.clear();
+    vNames.clear();
 }
 
 bool CInputFile::ReadInputFileWithoutComments(string strFileName, string &out_contents)
@@ -313,6 +335,7 @@ bool CInputFile::ParseVertexCommand(CTokenizer &tok)
     }
 
     // If we arrive here, then the command line was sane and we can copy the retrieved GLSM data
+    vNames.push_back(strCoordName);
     newcoord.first->second.clear();
     newcoord.first->second.assign(GLSMranged.begin(), GLSMranged.end());
 
@@ -467,6 +490,195 @@ bool CInputFile::ParseAmbientCohomCommand(CTokenizer &tok)
 }
 
 
+bool CInputFile::ReadSymbol(CTokenizer &tok, char expected)
+{
+    char c;
+    return tok.GetNextToken().GetSymbol(c) && c == expected;
+}
+
+// Charges of a line bundle, such as (1,0,-2)
+bool CInputFile::ReadCharges(CTokenizer &tok, vector<int32_t> &out)
+{
+    vector<int64_t> list;
+    if (!tok.GetIntegerList(list)) return false;
+    if (list.empty())
+    {
+        ERR_OUT("Invalid number of GLSM charges supplied.");
+        return false;
+    }
+    if (numGLSMch < 1) numGLSMch = list.size();
+    if (list.size() != numGLSMch)
+    {
+        ERR_OUT("Unequal number of GLSM charges.");
+        return false;
+    }
+    out.clear();
+    for (int64_t value : list)
+    {
+        if (value > MAX_GLSM_RANGE || value < -MAX_GLSM_RANGE)
+        {
+            ERR_OUT("Charge value " << value << " is out of allowed range.");
+            return false;
+        }
+        out.push_back(int32_t(value));
+    }
+    return true;
+}
+
+// A list such as [(1,4),(1,4)], which may be empty
+bool CInputFile::ReadListOfCharges(CTokenizer &tok, vector< vector<int32_t> > &out)
+{
+    char c;
+    if (!ReadSymbol(tok, '[')) return false;
+    if (tok.GetCurToken().GetSymbol(c) && c == ']') return ReadSymbol(tok, ']');
+    do
+    {
+        vector<int32_t> charges;
+        if (!ReadCharges(tok, charges)) return false;
+        out.push_back(charges);
+        if (!tok.GetNextToken().GetSymbol(c)) return false;
+    }
+    while (c == ',');
+    return c == ']';
+}
+
+bool CInputFile::ParseSubvarietyCommand(CTokenizer &tok)
+{
+    /* The charges of the equations of a complete intersection:
+
+       subvariety [(1,4),(1,4)];                                                                */
+
+    tok.GetNextToken();
+    return ReadListOfCharges(tok, vEquations) && ReadSymbol(tok, ';');
+}
+
+bool CInputFile::ParseMonadCommand(CTokenizer &tok)
+{
+    /* The monad O^r -> sum O(N) -> sum O(M) is given by the lists of N and M and the number r:
+
+       monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 2;                                      */
+
+    int64_t r;
+    tok.GetNextToken();
+    if (!ReadListOfCharges(tok, vMonadCharges) || !ReadSymbol(tok, ',') ||
+        !ReadListOfCharges(tok, vMonadConstraints) || !ReadSymbol(tok, ',')) return false;
+    if (!tok.GetNextToken().GetInteger(r)) return false;
+    if (vMonadCharges.empty() || r < 0 || uint64_t(r) + vMonadConstraints.size() >= vMonadCharges.size())
+    {
+        ERR_OUT("The rank of the monad bundle is not positive.");
+        return false;
+    }
+    numMonadTrivial = uint64_t(r);
+    return ReadSymbol(tok, ';');
+}
+
+bool CInputFile::ReadCharacters(CTokenizer &tok, int64_t order, vector<int32_t> &out)
+{
+    vector<int64_t> list;
+    if (!tok.GetIntegerList(list)) return false;
+    for (int64_t value : list) out.push_back(int32_t((value % order + order) % order));
+    return true;
+}
+
+bool CInputFile::ParseActionCommand(CTokenizer &tok)
+{
+    /* The generator of a cyclic group multiplies the coordinates by powers of a root of unity:
+
+       action 5 (0,1,2,3,4), (0);
+
+       The powers are in the order of the vertices. The second list has the powers for the
+       equations of the subvariety. Without it the equations are invariant. */
+
+    CInternalData::Action action;
+    int64_t order;
+    char c;
+    tok.GetNextToken();
+    if (!tok.GetNextToken().GetInteger(order)) return false;
+    if (order < 1 || order > MAX_ORDER)
+    {
+        ERR_OUT("The order of the action is out of the allowed range.");
+        return false;
+    }
+    action.order = int32_t(order);
+    if (!ReadCharacters(tok, order, action.weights) || !tok.GetNextToken().GetSymbol(c)) return false;
+    if (c == ',' && (!ReadCharacters(tok, order, action.equations) || !tok.GetNextToken().GetSymbol(c))) return false;
+    vActions.push_back(action);
+    return c == ';';
+}
+
+bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
+{
+    /* The cohomology of a bundle on the subvariety. Except for the Hodge diamond and the
+       endomorphisms, the charges of a line bundle for a twist can follow:
+
+       cohom O(2,8);                cohom Tangent;             cohom Cotangent(1,0);
+       cohom Lambda2Cotangent;      cohom EndTangent;          cohom HodgeDiamond;
+       cohom Monad;                 cohom DualMonad;           cohom Lambda2DualMonad;
+       cohom EndMonad simple;
+
+       The word 'simple' states that the bundle only has the obvious endomorphisms. The command
+       'equivariantcohom' gives the dimensions for each character of the actions. */
+
+    CInternalData::BundleRequest request;
+    string word;
+    char c;
+    tok.GetNextToken();
+    if (!tok.GetNextToken().GetWord(request.name)) return false;
+    request.power = 1;
+    request.simple = false;
+    request.equivariant = equivariant;
+    request.tangent = true;
+    request.type = CInternalData::BUNDLE;
+
+    string rest = request.name;
+    const auto starts = [&](const string &prefix)
+    {
+        if (rest.compare(0, prefix.size(), prefix)) return false;
+        rest.erase(0, prefix.size());
+        return true;
+    };
+    bool power = false;
+    if (rest == "O") request.type = CInternalData::LINE_BUNDLE;
+    else if (rest == "HodgeDiamond") request.type = CInternalData::HODGE_DIAMOND;
+    else
+    {
+        if (starts("End")) request.type = CInternalData::ENDOMORPHISMS;
+        else if (starts("Lambda"))
+        {
+            power = !rest.empty() && isdigit((unsigned char) rest[0]);
+            request.power = power ? size_t(rest[0] - '0') : 0;
+            rest.erase(0, 1);
+            request.type = CInternalData::POWER_OF_DUAL;
+        }
+        const bool plain = request.type == CInternalData::BUNDLE;
+        if ((plain || request.type == CInternalData::ENDOMORPHISMS) && (rest == "Tangent" || rest == "Monad"))
+            request.tangent = rest == "Tangent";
+        else if ((plain || power) && (rest == "Cotangent" || rest == "DualMonad"))
+        {
+            request.tangent = rest == "Cotangent";
+            if (plain) request.type = CInternalData::DUAL_BUNDLE;
+        }
+        else
+        {
+            ERR_OUT("Unknown bundle '" << request.name << "'.");
+            return false;
+        }
+    }
+
+    const bool twist = request.type != CInternalData::HODGE_DIAMOND && request.type != CInternalData::ENDOMORPHISMS;
+    if (request.type == CInternalData::LINE_BUNDLE || (twist && tok.GetCurToken().GetSymbol(c) && c == '('))
+        if (!ReadCharges(tok, request.charges)) return false;
+    if (request.type == CInternalData::ENDOMORPHISMS && tok.GetCurToken().GetWord(word) && word == "simple")
+    {
+        request.simple = true;
+        tok.GetNextToken();
+    }
+    if (!ReadSymbol(tok, ';')) return false;
+    vBundleRequests.push_back(request);
+    return true;
+}
+
+
 bool CInputFile::ParseMonomialFileCommand(CTokenizer &tok)
 {
     /* This function parses a 'monomialfile' cmd, for which the two prototype syntax lines are
@@ -602,6 +814,16 @@ bool CInputFile::ParseInput(const char *pInputData)
             nAmbientCohomCmds++;
             bResult = ParseAmbientCohomCommand(tok);
         }
+        else if (strCommandWord.compare("subvariety") == 0 && vEquations.empty())
+            bResult = ParseSubvarietyCommand(tok);
+        else if (strCommandWord.compare("monad") == 0 && vMonadCharges.empty())
+            bResult = ParseMonadCommand(tok);
+        else if (strCommandWord.compare("cohom") == 0)
+            bResult = ParseCohomCommand(tok, false);
+        else if (strCommandWord.compare("equivariantcohom") == 0)
+            bResult = ParseCohomCommand(tok, true);
+        else if (strCommandWord.compare("action") == 0)
+            bResult = ParseActionCommand(tok);
         else if (strCommandWord.compare("monomialfile") == 0)
         {
             // 'monomialfile' command detected
@@ -656,7 +878,39 @@ bool CInputFile::ParseInput(const char *pInputData)
 
     if (nVertexCmds < 1)       { ERR_OUT("No coordinates are specified in the input file."); return false; }
     if (nSRidealCmds < 1)      { ERR_OUT("No Stanley-Reisner ideal generators are specified in the input file."); return false; }
-    if (nAmbientCohomCmds < 1) { ERR_OUT("No ambient line bundle charges are specified in the input file."); return false; }
+    if (nAmbientCohomCmds + vBundleRequests.size() < 1) { ERR_OUT("No ambient line bundle charges are specified in the input file."); return false; }
+
+    if (numGLSMch < mCoords.size() && vEquations.size() > mCoords.size() - numGLSMch)
+    {
+        ERR_OUT("The subvariety has more equations than the dimension of the ambient space.");
+        return false;
+    }
+    for (const auto &request : vBundleRequests)
+    {
+        if (request.tangent || !vMonadCharges.empty()) continue;
+        ERR_OUT("The bundle '" << request.name << "' needs a 'monad' command.");
+        return false;
+    }
+    uint64_t numCharacters = 1;
+    for (auto &action : vActions)
+    {
+        if (action.equations.empty()) action.equations.resize(vEquations.size(), 0);
+        if (action.weights.size() != mCoords.size() || action.equations.size() != vEquations.size())
+        {
+            ERR_OUT("An action needs one number for each coordinate, and one for each equation in the second list.");
+            return false;
+        }
+        numCharacters *= uint64_t(action.order);
+        if (numCharacters <= MAX_ORDER && mCoords.size() + vActions.size() <= 64) continue;
+        ERR_OUT("At most " << MAX_ORDER << " characters and a total of 64 coordinates and actions are supported.");
+        return false;
+    }
+    for (const auto &request : vBundleRequests)
+    {
+        if (!request.equivariant || (request.tangent && !vActions.empty())) continue;
+        ERR_OUT("The command 'equivariantcohom' needs an 'action' command and is not available for monad bundles.");
+        return false;
+    }
 
 	if (nVertexCmds > CCmdLineArguments::GetMaxVertices())     { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxVertices() << " coordinates exceeded."); return false; }
 	if (vSRideal.size() > CCmdLineArguments::GetMaxSRgens())   { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxSRgens() << " SR generators exceeded."); return false; }
@@ -673,6 +927,17 @@ bool CInputFile::TranslateToInternalData(CInternalData &intdata)
 
     // First clear out the internal data class
     intdata.Clear();
+    intdata.vEquations = vEquations;
+    intdata.vMonadCharges = vMonadCharges;
+    intdata.vMonadConstraints = vMonadConstraints;
+    intdata.numMonadTrivial = numMonadTrivial;
+    intdata.vBundleRequests = vBundleRequests;
+
+    // The coordinates are sorted by their names.
+    intdata.vActions = vActions;
+    for (size_t k = 0; k < vActions.size(); ++k)
+        for (size_t i = 0; i < vNames.size(); ++i)
+            intdata.vActions[k].weights[distance(mCoords.begin(), mCoords.find(vNames[i]))] = vActions[k].weights[i];
 
     // Then translate the coordinates
     size_t numCoords = mCoords.size();
@@ -756,6 +1021,12 @@ void CInternalData::Clear()
     vCoords.clear();
     vSRgens.clear();
     vTargetDivisors.clear();
+    vEquations.clear();
+    vMonadCharges.clear();
+    vMonadConstraints.clear();
+    numMonadTrivial = 0;
+    vBundleRequests.clear();
+    vActions.clear();
     numGLSMch = 0;
     nMaxMonomWidth = 0;
     liCompleteUnion = 0;

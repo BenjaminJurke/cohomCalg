@@ -1,0 +1,417 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Exact linear algebra for the dimensions in long exact sequences.
+#include "exactseq.h"
+
+#include <algorithm>
+#include <set>
+#include <stdexcept>
+
+using namespace std;
+
+namespace
+{
+    int64_t Gcd(int64_t a, int64_t b)
+    {
+        while (b)
+        {
+            const int64_t r = a % b;
+            a = b;
+            b = r;
+        }
+        return a < 0 ? -a : a;
+    }
+
+    // INT64_MIN is not used, so that every number has a negative.
+    int64_t Add(int64_t a, int64_t b)
+    {
+        if (b > 0 ? a > INT64_MAX - b : a < -INT64_MAX - b) throw overflow_error("overflow in an exact sequence");
+        return a + b;
+    }
+
+    int64_t Multiply(int64_t a, int64_t b)
+    {
+        if (a && b && abs(a) > INT64_MAX / abs(b)) throw overflow_error("overflow in an exact sequence");
+        return a * b;
+    }
+}
+
+Rational::Rational(int64_t n, int64_t d) : num(n), den(d)
+{
+    if (!den) throw overflow_error("division by zero");
+    const int64_t g = den < 0 ? -Gcd(num, den) : Gcd(num, den);
+    num /= g;
+    den /= g;
+}
+
+Rational operator+(const Rational &a, const Rational &b)
+{
+    if (a.den == 1 && b.den == 1) return Rational(Add(a.num, b.num));
+    const int64_t g = Gcd(a.den, b.den);
+    return Rational(Add(Multiply(a.num, b.den / g), Multiply(b.num, a.den / g)), Multiply(a.den / g, b.den));
+}
+
+Rational operator*(const Rational &a, const Rational &b)
+{
+    if (a.den == 1 && b.den == 1) return Rational(Multiply(a.num, b.num));
+    const Rational x(a.num, b.den), y(b.num, a.den);
+    return Rational(Multiply(x.num, y.num), Multiply(x.den, y.den));
+}
+
+Rational operator/(const Rational &a, const Rational &b)
+{
+    return a * Rational(b.den, b.num);
+}
+
+void LinearForm::Add(const LinearForm &other, const Rational &factor)
+{
+    if (!factor.Sign()) return;
+    constant = constant + factor * other.constant;
+    for (const auto &term : other.terms)
+    {
+        Rational &value = terms[term.first];
+        value = value + factor * term.second;
+        if (!value.Sign()) terms.erase(term.first);
+    }
+}
+
+namespace
+{
+// Linear programming with exact fractions. All variables are nonnegative.
+// Bland's rule avoids cycles.
+class Simplex
+{
+    // Each row expresses a basic variable by the others: row[0] + sum row[j] * variable[j]
+    vector<vector<Rational> > rows;
+    vector<size_t> basic, others;    // others[0] is not used
+    map<size_t, size_t> index;       // of the unknowns
+    bool feasible = true;
+
+    void Pivot(size_t r, size_t c, vector<Rational> &objective)
+    {
+        vector<Rational> &row = rows[r];
+        const Rational a = row[c];
+        for (size_t j = 0; j < row.size(); ++j) row[j] = j == c ? Rational(1) / a : -row[j] / a;
+        const auto substitute = [&](vector<Rational> &other)
+        {
+            const Rational factor = other[c];
+            if (!factor.Sign()) return;
+            other[c] = 0;
+            for (size_t j = 0; j < other.size(); ++j)
+                if (row[j].Sign()) other[j] = other[j] + factor * row[j];
+        };
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (i != r) substitute(rows[i]);
+        substitute(objective);
+        swap(basic[r], others[c]);
+    }
+
+    // Returns false if the objective has no maximum.
+    bool Maximize(vector<Rational> &objective)
+    {
+        for (;;)
+        {
+            size_t c = 0;
+            for (size_t j = 1; j < objective.size(); ++j)
+                if (objective[j].Sign() > 0 && (!c || others[j] < others[c])) c = j;
+            if (!c) return true;
+            size_t r = rows.size();
+            Rational best;
+            for (size_t i = 0; i < rows.size(); ++i)
+            {
+                if (rows[i][c].Sign() >= 0) continue;
+                const Rational limit = -rows[i][0] / rows[i][c];
+                if (r == rows.size() || limit < best || (limit == best && basic[i] < basic[r])) { best = limit; r = i; }
+            }
+            if (r == rows.size()) return false;
+            Pivot(r, c, objective);
+        }
+    }
+
+  public:
+    explicit Simplex(const vector<LinearForm> &positive)
+    {
+        others.push_back(0);
+        for (const auto &form : positive)
+            for (const auto &term : form.terms)
+                if (index.insert(make_pair(term.first, others.size())).second) others.push_back(others.size());
+        const size_t n = others.size();
+        bool origin = true;
+        for (const auto &form : positive)
+        {
+            vector<Rational> row(n);
+            row[0] = form.constant;
+            for (const auto &term : form.terms) row[index[term.first]] = term.second;
+            origin = origin && row[0].Sign() >= 0;
+            basic.push_back(n + rows.size());
+            rows.push_back(row);
+        }
+        if (origin) return;
+
+        // Add a variable to each row that makes the origin feasible, and
+        // then minimize it.
+        const size_t extra = n + rows.size();
+        vector<Rational> objective(n + 1);
+        objective[n] = -1;
+        others.push_back(extra);
+        size_t lowest = 0;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            rows[i].push_back(1);
+            if (rows[i][0] < rows[lowest][0]) lowest = i;
+        }
+        Pivot(lowest, n, objective);
+        Maximize(objective);
+        feasible = !objective[0].Sign();
+        if (!feasible) return;
+        size_t column = find(others.begin() + 1, others.end(), extra) - others.begin();
+        if (column == others.size())
+        {
+            const size_t r = find(basic.begin(), basic.end(), extra) - basic.begin();
+            column = 0;
+            for (size_t j = 1; j < others.size() && !column; ++j)
+                if (rows[r][j].Sign()) column = j;
+            if (column)
+                Pivot(r, column, objective);
+            else
+            {
+                rows.erase(rows.begin() + r);
+                basic.erase(basic.begin() + r);
+                return;
+            }
+        }
+        for (auto &row : rows) row.erase(row.begin() + column);
+        others.erase(others.begin() + column);
+    }
+
+    bool IsFeasible() const { return feasible; }
+
+    // Returns false without a maximum. Every unknown of the form has to
+    // appear in the inequalities, or the maximum does not exist.
+    bool Maximum(const LinearForm &form, Rational &out)
+    {
+        vector<Rational> objective(others.size());
+        objective[0] = form.constant;
+        for (const auto &term : form.terms)
+        {
+            const auto it = index.find(term.first);
+            if (it == index.end())
+            {
+                if (term.second.Sign() > 0) return false;
+                continue;    // zero is its best value
+            }
+            const size_t r = find(basic.begin(), basic.end(), it->second) - basic.begin();
+            if (r < basic.size())
+                for (size_t j = 0; j < objective.size(); ++j) objective[j] = objective[j] + term.second * rows[r][j];
+            else
+            {
+                const size_t c = find(others.begin() + 1, others.end(), it->second) - others.begin();
+                objective[c] = objective[c] + term.second;
+            }
+        }
+        if (!Maximize(objective)) return false;
+        out = objective[0];
+        return true;
+    }
+};
+
+// The inequalities that share unknowns with the form, directly or through others.
+vector<LinearForm> Connected(const vector<LinearForm> &positive, const LinearForm &form)
+{
+    set<size_t> unknowns;
+    for (const auto &term : form.terms) unknowns.insert(term.first);
+    vector<LinearForm> out;
+    vector<bool> used(positive.size(), false);
+    for (bool changed = true; changed; )
+    {
+        changed = false;
+        for (size_t i = 0; i < positive.size(); ++i)
+        {
+            if (used[i]) continue;
+            bool connected = false;
+            for (const auto &term : positive[i].terms) connected = connected || unknowns.count(term.first);
+            if (!connected) continue;
+            for (const auto &term : positive[i].terms) unknowns.insert(term.first);
+            out.push_back(positive[i]);
+            used[i] = changed = true;
+        }
+    }
+    return out;
+}
+}
+
+LinearForm LinearSystem::NewUnknown()
+{
+    LinearForm form;
+    form.terms[values.size()] = 1;
+    values.push_back(form);
+    solved.push_back(false);
+    return form;
+}
+
+LinearForm LinearSystem::Reduce(const LinearForm &form) const
+{
+    LinearForm out = form;
+    for (bool again = true; again; )
+    {
+        again = false;
+        for (const auto &term : out.terms)
+            if (solved[term.first])
+            {
+                const size_t unknown = term.first;
+                const Rational factor = term.second;
+                out.terms.erase(unknown);
+                out.Add(values[unknown], factor);
+                again = true;
+                break;
+            }
+    }
+    return out;
+}
+
+void LinearSystem::RequireZero(const LinearForm &form)
+{
+    const LinearForm f = Reduce(form);
+    if (f.IsConstant())
+    {
+        consistent = consistent && f.IsZero();
+        return;
+    }
+    // The last unknown depends on the others from now on.
+    const size_t last = f.terms.rbegin()->first;
+    LinearForm value = (Rational(-1) / f.terms.rbegin()->second) * f;
+    value.terms.erase(last);
+    values[last] = value;
+    solved[last] = true;
+}
+
+void LinearSystem::RequireNonNegative(const LinearForm &form)
+{
+    const LinearForm f = Reduce(form);
+    if (f.IsConstant())
+        consistent = consistent && f.constant.Sign() >= 0;
+    else
+        positive.push_back(f);
+}
+
+void LinearSystem::RequireExact(const Cohomology &a, const Cohomology &b, const Cohomology &c)
+{
+    LinearForm rank;
+    for (size_t i = 0; i < a.size(); ++i)
+        for (const LinearForm *dimension : {&a[i], &b[i], &c[i]})
+        {
+            const LinearForm value = Reduce(*dimension);
+            if (value.IsZero())
+            {
+                RequireZero(rank);
+                rank = LinearForm();
+                continue;
+            }
+            rank = Reduce(value - rank);
+            RequireNonNegative(rank);
+        }
+    RequireZero(rank);
+}
+
+void LinearSystem::Simplify()
+{
+    for (bool changed = true; changed && consistent; )
+    {
+        changed = false;
+
+        // Of parallel inequalities only the strongest is needed.
+        map<map<size_t, pair<int64_t, int64_t> >, LinearForm> strongest;
+        set<size_t> unknowns;
+        for (const auto &old : positive)
+        {
+            LinearForm form = Reduce(old);
+            if (form.IsConstant())
+            {
+                consistent = consistent && form.constant.Sign() >= 0;
+                continue;
+            }
+            Rational first = form.terms.begin()->second;
+            form = Rational(1) / (first.Sign() < 0 ? -first : first) * form;
+            map<size_t, pair<int64_t, int64_t> > key;
+            for (const auto &term : form.terms)
+            {
+                key[term.first] = make_pair(term.second.Num(), term.second.Den());
+                unknowns.insert(term.first);
+            }
+            const auto entry = strongest.insert(make_pair(key, form));
+            if (!entry.second && form.constant < entry.first->second.constant) entry.first->second = form;
+        }
+        positive.clear();
+        for (const auto &entry : strongest) positive.push_back(entry.second);
+        if (!consistent) return;
+
+        // An inequality that can only hold as an equation, and an unknown
+        // with only one possible value
+        while (!unknowns.empty())
+        {
+            LinearForm start;
+            start.terms[*unknowns.begin()] = 1;
+            const vector<LinearForm> part = Connected(positive, start);
+            set<size_t> own;
+            own.insert(*unknowns.begin());
+            for (const auto &form : part)
+                for (const auto &term : form.terms) own.insert(term.first);
+            for (size_t unknown : own) unknowns.erase(unknown);
+
+            vector<LinearForm> zero;
+            try
+            {
+                Simplex simplex(part);
+                if (!simplex.IsFeasible())
+                {
+                    consistent = false;
+                    return;
+                }
+                Rational value;
+                for (const auto &form : part)
+                    if (simplex.Maximum(form, value) && !value.Sign()) zero.push_back(form);
+                for (size_t unknown : own)
+                {
+                    LinearForm x, minus;
+                    x.terms[unknown] = 1;
+                    minus.terms[unknown] = -1;
+                    Rational low;
+                    if (!simplex.Maximum(x, value) || !simplex.Maximum(minus, low)) continue;
+                    if (value.Floor() < (-low).Ceil())
+                    {
+                        consistent = false;
+                        return;
+                    }
+                    if (value.Floor() == (-low).Ceil()) zero.push_back(x - LinearForm(value.Floor()));
+                }
+            }
+            catch (const overflow_error &)
+            {
+                // What has been found so far is true. The rest stays unknown.
+            }
+            for (const auto &form : zero) RequireZero(form);
+            changed = changed || !zero.empty();
+        }
+    }
+}
+
+LinearSystem::Range LinearSystem::GetRange(const LinearForm &form) const
+{
+    const LinearForm f = Reduce(form);
+    Range range;
+    try
+    {
+        Simplex simplex(Connected(positive, f));
+        Rational value;
+        if (simplex.Maximum(Rational(-1) * f, value)) range.low = max(int64_t(0), (-value).Ceil());
+        if (simplex.Maximum(f, value))
+        {
+            range.high = value.Floor();
+            range.bounded = true;
+        }
+    }
+    catch (const overflow_error &)
+    {
+        // The weaker range is true as well.
+    }
+    return range;
+}

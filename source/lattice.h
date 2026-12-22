@@ -26,7 +26,9 @@ class LatticeCounter
         STOPPED       // only used internally, too many steps
     };
 
-    LatticeCounter(const CInternalData &id, const i32vec64 &divisor);
+    // With equivariant set, counts only the exponents with the characters that
+    // follow the charges in divisor, one for each action.
+    LatticeCounter(const CInternalData &id, const i32vec64 &divisor, bool equivariant = false);
     ~LatticeCounter();
 
     // After EMPTY, conflict contains coordinates whose signs alone rule out a

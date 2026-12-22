@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#ifndef INC_KOSZUL_H
+#define INC_KOSZUL_H
+
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+#include <vector>
+#include "exactseq.h"
+#include "iohandler.h"
+
+// Cohomology of bundles on the common zero locus S of sections of line
+// bundles on the toric variety X. The method is the one of the cohomCalg Koszul
+// extension by Thorsten Rahn: resolve everything by line bundles on X and use
+// the long exact sequences.
+class CKoszul
+{
+  public:
+    typedef std::vector<int32_t> Charges;
+
+    struct Result
+    {
+        std::string name;                  // of the bundle
+        std::vector<Cohomology> rows;      // one, or all h^{p,q} for a Hodge diamond
+        std::map<size_t, std::string> names;                  // of the unknowns that are left
+        std::map<size_t, LinearSystem::Range> ranges;
+        std::string error;                 // instead of a result
+    };
+
+  private:
+    typedef std::map<Charges, uint64_t> Twists;      // direct sum of line bundles
+
+    // 0 -> O^r -> sum O(N) -> E -> 0 and 0 -> V -> E -> sum O(M) -> 0
+    struct Monad
+    {
+        std::vector<Charges> N, M;
+        uint64_t r;
+    };
+
+    enum Kind { LINE, SUM_E, SUM_E_DUAL, BUNDLE, BUNDLE_DUAL, POWER_E_DUAL, POWER_DUAL };
+    typedef std::tuple<Kind, size_t, Charges> Key;
+
+    // Dimensions for line bundles on X. The first run only collects them.
+    struct Ambient
+    {
+        std::set<Charges> needed;
+        std::map<Charges, std::vector<uint64_t> > known;
+        bool collecting = true;
+    };
+
+    const CInternalData &id;
+    Ambient &ambient;
+    // With an action, the charges are followed by a character, which is a number
+    // modulo the order. This grading is as good as the one by the charges alone.
+    const bool equivariant;
+    std::vector<Charges> equations;
+    size_t dimX, dimS;
+    Monad monad;
+    bool isTangent;
+    size_t rank;                           // of V
+    Charges determinant;                   // of V
+    Charges canonical;                     // of S
+    LinearSystem system;
+    std::map<Key, Cohomology> known;
+
+    CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withAction);
+
+    Charges Combine(const Charges &a, const Charges &b, int sign) const;
+    Twists  Power(const std::vector<Charges> &bundles, size_t k, bool symmetric) const;
+    static uint64_t SymmetricRank(uint64_t r, uint64_t k);
+
+    Cohomology Unknown(size_t dimension);
+    Cohomology OnX(const Twists &twists);
+    Cohomology OnS(const Twists &twists, const Charges &twist);
+    void       RequireDual(const Cohomology &a, const Cohomology &b);
+    Cohomology Kernel(const Cohomology &b, const Cohomology &c);
+    Cohomology Cokernel(const Cohomology &a, const Cohomology &b);
+    static Cohomology Times(uint64_t factor, const Cohomology &a);
+    static void       AddTo(Cohomology &sum, const Cohomology &a, uint64_t factor);
+
+    const Cohomology &Get(Kind kind, const Charges &twist, size_t power = 0);
+    Cohomology Compute(Kind kind, const Charges &twist, size_t power);
+    void       CheckMonad();
+    Result     Describe(std::vector<Cohomology> rows, const std::string &name);
+    std::vector<Cohomology> HodgeNumbers(size_t rows, const Charges &character);
+    Cohomology Endomorphisms(bool simple, const Charges &character, bool withDual);
+
+    Result Run(const CInternalData::BundleRequest &request);
+
+  public:
+    static bool ComputeAll(const CInternalData &id, const CMonomialsList &ml, std::vector<Result> &out);
+    static void Print(const CInternalData &id, const std::vector<Result> &results);
+    static std::string Summarize(const std::vector<Result> &results);
+};
+
+#endif

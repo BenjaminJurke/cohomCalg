@@ -784,6 +784,26 @@ ambientcohom O(0,0,0);
         self.assertIn("Could not open file 'case.in'", result.stderr)
         self.assertEqual(result.stdout, '{False,"Invalid command line parameters"}')
 
+    def characters(self, source):
+        output = self.invoke(source, "--integrated")
+        output = getattr(output, "stdout", output)
+        return [[int(x) for x in row.split(",")] for row in re.findall(r'character [\d,]+",\{([\d,]+)\}', output)]
+
+    def test_equivariant_line_bundles(self):
+        dp3 = "".join("vertex u%d | GLSM: (%s);" % (i + 1, q) for i, q in enumerate(
+            ("1,0,0,1", "1,0,1,0", "1,1,0,0", "0,0,0,1", "0,0,1,0", "0,1,0,0")))
+        dp3 += "srideal [u1*u2,u1*u3,u1*u4,u2*u3,u2*u5,u3*u6,u4*u5,u4*u6,u5*u6];"
+        self.assertEqual(self.characters(dp3 + "action 3 (0,1,0,0,0,1); equivariantcohom O(-5,-1,-1,-1);"),
+                         [[0, 4, 0]] * 3)
+        # The weights are in the order of the vertices, not of their names.
+        plane = "vertex z | GLSM: (1); vertex x10 | GLSM: (1); vertex x2 | GLSM: (1); srideal [z*x10*x2];"
+        self.assertEqual(self.characters(plane + "action 4 (1,0,0); equivariantcohom O(2);"),
+                         [[3, 0, 0], [2, 0, 0], [1, 0, 0], [0, 0, 0]])
+        # The second cubic is x^2*y + y^2*z + z^2*x and not invariant.
+        plane += "subvariety [(3)]; action 3 (0,1,2)%s; equivariantcohom O(3);"
+        self.assertEqual(self.characters(plane % ""), [[3, 0]] * 3)
+        self.assertEqual(self.characters(plane % ", (1)"), [[4, 0], [2, 0], [3, 0]])
+
 
 if __name__ == "__main__":
     unittest.main()
