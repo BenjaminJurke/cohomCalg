@@ -80,7 +80,7 @@ make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" PYTHON=python test
 ./bin/cohomcalg.exe bin/CP2.in
 ```
 
-Run `make clean` before changing compilers or build flags. The [GitHub Actions workflow](.github/workflows/build.yml) shows how to reproduce the standalone builds.
+Run `make clean` before changing compilers or build flags. `make sanitize` runs the tests with AddressSanitizer and UndefinedBehaviorSanitizer, or with ThreadSanitizer if `SANITIZE=thread` is set, and leaves the normal build in place. The [GitHub Actions workflow](.github/workflows/build.yml) shows how to reproduce the standalone builds.
 
 ## Building the manual
 
@@ -92,7 +92,7 @@ Run `make check-manual` to compile and validate the PDF with the [veraPDF CLI](h
 
 ## Publishing a release
 
-Pull requests, pushes to `master` and manual runs build and test all six targets and validate the manual. GitHub provides native runners except for RISC-V, which uses QEMU. The archives and the PDF are saved as separate workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Publication requires all six builds and the PDF/A check to pass. The release includes the six archives, the validated `cohomcalg-manual.pdf` and `SHA256SUMS` covering all seven files.
+Pull requests, pushes to `master` and manual runs build and test all six targets, repeat the tests with sanitizers and validate the manual. GitHub provides native runners except for RISC-V, which uses QEMU. The archives and the PDF are saved as separate workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Publication requires all six builds, the sanitizer runs and the PDF/A check to pass. The release includes the six archives, the validated `cohomcalg-manual.pdf` and `SHA256SUMS` covering all seven files.
 
 # Changelog
 

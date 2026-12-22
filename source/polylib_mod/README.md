@@ -25,7 +25,8 @@ headers and the configuration template from `include/polylib` under
 - `compress_parms.c` and `matrix_permutations.c` handle missing permutations
   and release temporary matrices and permutations on success and failure.
 - `polyhedron.c` avoids passing a null buffer to `memset` for an empty
-  saturation matrix.
+  saturation matrix and pointer arithmetic on the null rows of an empty ray
+  matrix.
 - `polylib/polylib.h` selects the same 64-bit configuration as upstream's
   `configure.ac` at compile time. The header in the release archive assumes
   a 64-bit `long`. Windows needs the `long long` configuration.

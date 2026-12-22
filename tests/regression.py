@@ -11,6 +11,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parent / "bin"
 EXE = BIN / ("cohomcalg.exe" if os.name == "nt" else "cohomcalg")
+# 'make sanitize' tests another executable.
+EXE = Path(os.environ.get("COHOMCALG", EXE)).resolve()
 
 
 class CohomologyTests(unittest.TestCase):
@@ -19,12 +21,18 @@ class CohomologyTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.input = Path(directory.name) / "case.in"
 
-    def invoke(self, source, *options):
+    def invoke(self, source, *options, leaks=False):
         self.input.write_text(source)
-        return subprocess.run(
+        env = dict(os.environ)
+        if leaks:
+            env["ASAN_OPTIONS"] = env.get("ASAN_OPTIONS", "") + ":detect_leaks=0"
+        result = subprocess.run(
             [str(EXE), "--checkserre", *options, self.input.name],
-            cwd=self.input.parent, capture_output=True, text=True,
+            cwd=self.input.parent, capture_output=True, text=True, env=env,
         )
+        # Crashes and sanitizer reports lead to other exit codes.
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        return result
 
     def compute(self, source, *options):
         result = self.invoke(source, *options)
@@ -223,7 +231,8 @@ ambientcohom O(0,0);
         charges = [",".join(str(row[i]) for row in rows) for i in range(5)]
         source = "".join(f"vertex {v}{i} | GLSM: ({q});\n" for i, q in enumerate(charges) for v in "ab")
         source += "srideal [" + ",".join(f"a{i}*b{i}" for i in range(5)) + "];\nambientcohom O(0,0,0,0,0);\n"
-        result = self.invoke(source, "--integrated", "--nomonomfile")
+        # The jump out of PolyLib leaks its memory. No other test may leak.
+        result = self.invoke(source, "--integrated", "--nomonomfile", leaks=True)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
         self.assertIn("ERROR: Arithmetic overflow while counting the rationals.", result.stderr)

@@ -131,9 +131,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  sanitizers:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: Test with sanitizers (${{ matrix.sanitize }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['address,undefined', thread]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The ThreadSanitizer of the preinstalled GCC 13 fails with "unexpected memory
+      # mapping" if vm.mmap_rnd_bits exceeds the 28 of the runner. Clang 18 does not.
+      - name: Build and test with Clang
+        run: make -j4 sanitize CC=clang CXX=clang++ SANITIZE="${{ matrix.sanitize }}"
+
   release:
     name: Publish GitHub release
-    needs: [build, manual]
+    needs: [build, manual, sanitizers]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -314,6 +314,9 @@ static void RaySort(Matrix *Ray, SatMatrix *Sat, int NbBid, int NbRay,
    */
 
   *sup_bound = *equal_bound = NbBid;
+  /* The row pointers of an empty matrix are null. */
+  if (NbRay == 0)
+    return;
   uni_sup = uni_eq = Ray->p + NbBid;
   inc_sup = inc_eq = Sat->p + NbBid;
   inf_bound = NbRay;

@@ -8,20 +8,35 @@ ifeq ($(OS),Windows_NT)
 EXEEXT   ?= .exe
 endif
 
+BUILD  := build
 TARGET := bin/cohomcalg$(EXEEXT)
 MANUAL := dist/cohomcalg-manual.pdf
 SOURCES := $(wildcard source/*.cpp)
 POLYLIB := $(wildcard source/polylib_mod/*.c)
-OBJECTS := $(SOURCES:source/%.cpp=build/%.o) $(POLYLIB:source/%.c=build/%.o)
+OBJECTS := $(SOURCES:source/%.cpp=$(BUILD)/%.o) $(POLYLIB:source/%.c=$(BUILD)/%.o)
 INCLUDES := -Isource -Isource/polylib_mod -DPOLYLIB_BITS=64
 # The code needs C++11, which is not the default of every compiler.
 CXXSTD   := -std=gnu++11
 
-.PHONY: all test manual check-manual clean
+# Set SANITIZE=thread to look for data races instead of memory errors and undefined behavior.
+# The assertions check vector indices, which can be wrong within the allocated memory.
+SANITIZE ?= address,undefined
+SANFLAGS := -O1 -g -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS -fsanitize=$(SANITIZE) -fno-sanitize-recover=all
+SANBUILD := build/sanitize/$(SANITIZE)
+
+.PHONY: all test sanitize manual check-manual clean
 all: $(TARGET)
 
 test: all
 	$(PYTHON) tests/regression.py -v
+
+# Run the tests with an instrumented program, which does not replace the normal one. The first
+# report ends it with exit code 99. The default of 1 would look like an error in the input.
+sanitize:
+	COHOMCALG=$(SANBUILD)/cohomcalg ASAN_OPTIONS=exitcode=99 \
+	UBSAN_OPTIONS=print_stacktrace=1 TSAN_OPTIONS=exitcode=99:halt_on_error=1 \
+	$(MAKE) test BUILD=$(SANBUILD) TARGET=$(SANBUILD)/cohomcalg \
+	CFLAGS="$(SANFLAGS)" CXXFLAGS="$(SANFLAGS)" LDFLAGS="-fsanitize=$(SANITIZE)"
 
 # Use only the bundled Libertinus Mono and Typst's embedded fonts.
 manual: manual/fonts/LibertinusMono-Regular.otf
@@ -35,16 +50,17 @@ check-manual: manual
 $(TARGET): $(OBJECTS) | bin
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lpthread -o $@
 
-build/%.o: source/%.cpp Makefile | build
+$(BUILD)/%.o: source/%.cpp Makefile | $(BUILD)
 	$(CXX) $(CXXSTD) $(INCLUDES) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-build/polylib_mod/%.o: source/polylib_mod/%.c Makefile | build/polylib_mod
+$(BUILD)/polylib_mod/%.o: source/polylib_mod/%.c Makefile | $(BUILD)/polylib_mod
 	$(CC) $(INCLUDES) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-bin build build/polylib_mod:
+bin $(BUILD) $(BUILD)/polylib_mod:
 	mkdir -p $@
 
 clean:
 	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET) $(MANUAL)
+	rm -rf build/sanitize
 
 -include $(OBJECTS:.o=.d)
