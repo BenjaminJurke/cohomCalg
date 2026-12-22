@@ -34,7 +34,6 @@
 
 #if defined(_MSC_VER)                   // MS compiler (Windows)
     #define safe_sprintf sprintf_s
-    #define string_to_int64(__v_val_) _atoi64(__v_val_)
 
     #define WIN32_LEAN_AND_MEAN
 	#include <Windows.h>
@@ -46,7 +45,6 @@
 #elif defined (__GNUC__)                // gcc compiler (Unix/Linux/MacOS)
 
     #define safe_sprintf snprintf
-    #define string_to_int64(__v_val_) atoll(__v_val_)
     #include <time.h>
     inline void SleepMilliSec(unsigned long ulMilliseconds)
     {

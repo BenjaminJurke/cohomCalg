@@ -72,6 +72,8 @@ class CToken
          { integer = iInteger; tkType = TOKEN_INTEGER; iInputOffset = offset; };
     inline void StoreString(const char *strString, ptrdiff_t offset)
          { str = strString;    tkType = TOKEN_STRING;  iInputOffset = offset; };
+    inline void StoreError(const char *strReason, ptrdiff_t offset)
+         { str = strReason;    tkType = TOKEN_ERR;     iInputOffset = offset; };
     inline void SetEndToken(ptrdiff_t offset)
         { tkType = TOKEN_END; iInputOffset = offset; };
 
@@ -97,6 +99,8 @@ class CToken
          { if (tkType == TOKEN_INTEGER) { iInteger = integer; return true; } return false; };
     inline bool GetString(std::string &strString) const
          { if (tkType == TOKEN_STRING)  { strString = str;    return true; } return false; };
+    inline bool GetError(std::string &strReason) const
+         { if (tkType == TOKEN_ERR)     { strReason = str;    return true; } return false; };
     bool        GetBool(bool &bBool) const;
 
     // For debugging purposes
@@ -124,6 +128,7 @@ class CTokenizer
     bool ReadString();
     bool ReadSymbol();
     bool ReadNextToken();
+    bool ReadError(const char *strReason);
     void SkipWhitespaces();
 
   public:
@@ -144,7 +149,7 @@ class CTokenizer
     void OutputTokenList() const;
 
     // Main function to initialize the tokenizer
-    bool TokenizeInputString(const std::string &input);
+    void TokenizeInputString(const std::string &input);
 };
 
 

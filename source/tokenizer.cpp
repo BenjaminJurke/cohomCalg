@@ -187,32 +187,24 @@ bool CTokenizer::ReadWord()
 
 bool CTokenizer::ReadInteger()
 {
-    /* This internal function tries to read a non-negative INTEGER type token at the current
-       position of the input data. Note that the calling function has to take care of a
-       potential minus sign in from of this number. If the number does not fit into signed
-       64-bit variable, the return value is false. */
+    /* This internal function reads an INTEGER type token at the current position of the input
+       data, which has to be a digit or a minus sign followed by a digit. A number that does not
+       fit into a signed 64-bit variable is an error. */
 
-    // We determine the length of the numeric sequence
-    if (!isdigit(pCurChar[0]))
-        return false;
-    ptrdiff_t len=1;
-    while (isdigit(pCurChar[len]))
-        len++;
-
-    // Convert the number
-    int64_t iTmp = string_to_int64(pCurChar);
+    // Only strtoll reports such a number on every platform. For example, atoll of the musl
+    // library silently returns the lowest 64 bits.
+    char *pEnd = NULL;
+    errno = 0;
+    const int64_t iTmp = strtoll(pCurChar, &pEnd, 10);
     if (errno == ERANGE)
-    {
-        // In case the number is larger than 64 bit
-        return false;
-    }
+        return ReadError("Integer exceeds the 64-bit range.");
 
     // Create a new token and add to the token list
     CToken TmpToken;
     TmpToken.StoreInteger(iTmp, pCurChar - pInputLine);
     vTokens.push_back(TmpToken);
 
-    pCurChar += len;
+    pCurChar = pEnd;
 
     return true;
 }
@@ -230,7 +222,7 @@ bool CTokenizer::ReadString()
     while ((pCurChar[i] != 0) && (pCurChar[i] != '"'))
         i++;
     if (pCurChar[i] != '"')
-        return false;
+        return ReadError("String without closing quotation mark.");
 
     // Create a duplicate of the string
     string strTmp;
@@ -248,39 +240,30 @@ bool CTokenizer::ReadString()
 
 bool CTokenizer::ReadSymbol()
 {
-    /* This function tries to read in a symbol character. If a '-' character is found it tries
-       to read in a subsequent integer and applies the sign. Otherwise the character is simply
-       stored as a symbol. Note that this function does NOT check if the character is of
-       alphanumeric type, which may allow for a different interpretation. Therefore, this
-       function should be the fallback option wenn determining the token type. */
+    /* This function stores the current character as a SYMBOL token. Note that this function does
+       NOT check if the character allows for a different interpretation. Therefore, this function
+       should be the fallback option when determining the token type. */
 
-    const char c = pCurChar[0];
+    CToken TmpToken;
+    TmpToken.StoreSymbol(pCurChar[0], pCurChar - pInputLine);
+    vTokens.push_back(TmpToken);
+
     pCurChar++;
 
-    switch (c)
-    {
-        case '-':
-            // If we have a minus sign, look for an integer
-            if (ReadInteger())
-            {
-                // If there is indeed an integer (which is now stored at the last position of
-                // the token list) flip the sign
-                const size_t numTokens = GetNumberOfTokens();
-                int64_t num = 0;
-                vTokens[numTokens-1].GetInteger(num);
-                vTokens[numTokens-1].StoreInteger(-num, pCurChar - pInputLine - 1);
-                break;
-            }
-
-        default:
-            // If we have no minus sign or cannot find an integer, simply store the character
-            // as a SYMBOL token
-            CToken TmpToken;
-            TmpToken.StoreSymbol(c, pCurChar - pInputLine - 1);
-            vTokens.push_back(TmpToken);
-    }
-
     return true;
+}
+
+bool CTokenizer::ReadError(const char *strReason)
+{
+    /* This function stores an ERR token for input at the current position that cannot be
+       tokenized. No parsing function accepts this token, so the parser stops here and can
+       show the reason along with the command. */
+
+    CToken TmpToken;
+    TmpToken.StoreError(strReason, pCurChar - pInputLine);
+    vTokens.push_back(TmpToken);
+
+    return false;
 }
 
 bool CTokenizer::ReadNextToken()
@@ -299,7 +282,7 @@ bool CTokenizer::ReadNextToken()
     // Then we read the next token
     if (pCurChar[0] == '"')
         return ReadString();
-    if (isdigit(pCurChar[0]))
+    if (isdigit(pCurChar[0]) || ((pCurChar[0] == '-') && isdigit(pCurChar[1])))
         return ReadInteger();
     if (isalpha(pCurChar[0]))
         return ReadWord();
@@ -318,22 +301,23 @@ void CTokenizer::SkipWhitespaces()
         pCurChar++;
 }
 
-bool CTokenizer::TokenizeInputString(const string &input)
+void CTokenizer::TokenizeInputString(const string &input)
 {
     /* This function clears the tokenizer of all prior data and starts the process of
        breaking up the input string into individual tokens. Note that the input string
-       is not changed, nor is copy of the original string kept. */
+       is not changed, nor is copy of the original string kept. If some input cannot be
+       tokenized, the list ends there with an ERR token and the END token. */
 
     // Note that the usage of the STL class string ensures that we truly have terminating
     // zero character, i.e. this class is reasonably safe
     pInputLine = input.c_str();
     pCurChar = pInputLine;
 
-    // Read tokens until we hit the end of the string
+    // Read tokens until we hit the end of the string or an error
     while (pCurChar[0] != 0)
     {
         if (!ReadNextToken())
-        return false;
+            break;
     }
 
     // Add and END token
@@ -350,8 +334,6 @@ bool CTokenizer::TokenizeInputString(const string &input)
     pCurChar = NULL;
 
     // OutputTokenList();  // Just for debugging
-
-    return true;
 }
 
 void CTokenizer::OutputTokenList() const  // Just for debugging

@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <map>
@@ -162,47 +163,38 @@ void CInputFile::HandleSyntaxError(size_t iCommandNumber, const char *pCmdStart,
     /* In case the parsing functions stumble upon some unexpected input, this function handles
        a properly formatted output of the command line indicating where the error was raised. */
 
-    // The excerpts are cut from a copy, which ends with the input. An error at the last
-    // characters of the input therefore shows no data from behind the terminating zero.
-    const string strRemainingInput(pCmdStart);
-    if (iErrOffset < 0)
-        iErrOffset = 0;
-    if ((size_t) iErrOffset > strRemainingInput.length())
-        iErrOffset = (ptrdiff_t) strRemainingInput.length();
+    const string input(pCmdStart);
+    size_t error = min((size_t) max(iErrOffset, (ptrdiff_t) 0), input.length());
 
-    string error_line;
-    ptrdiff_t error_line_offset;
-    if (iErrOffset > 45)
+    // If the input ends inside a command, blank lines may follow the last character. Mark the
+    // position behind that character instead of an empty line.
+    if (error == input.length())
+    {
+        const size_t end = input.find_last_not_of(" \t\r\n") + 1;
+        if (input.find_first_of("\r\n", end) != string::npos)
+            error = end;
+    }
+
+    // A command can extend over several lines. Show the one with the error and count the
+    // offset from its start. A tab takes up one column in the output, just like a space.
+    const size_t start = (error > 0) ? input.find_last_of("\r\n", error - 1) + 1 : 0;
+    string error_line = input.substr(start, input.find_first_of("\r\n", error) - start);
+    replace(error_line.begin(), error_line.end(), '\t', ' ');
+    error -= start;
+
+    if (error > 45)
     {
         // If the error comes up at a late character in the line, shorten
-        error_line = strRemainingInput.substr(0, 16);
-        error_line.append("  ...  ");
-        error_line.append(strRemainingInput.substr(iErrOffset - 15, 30));
-        error_line_offset = 16 + 7 + 15;
+        error_line = error_line.substr(0, 16) + "  ...  " + error_line.substr(error - 15, 30);
+        error = 16 + 7 + 15;
     }
     else
-    {
-        error_line = strRemainingInput.substr(0, iErrOffset + 15);
-        error_line_offset = iErrOffset;
-    }
-
-    // Truncate at newline or carriage return characters that may appear after the error
-    size_t oddch = error_line.find_first_of("\n\r", error_line_offset);
-    if (oddch != string::npos)
-        error_line.erase(oddch);
-
-    // Replace all newline, tab or carriage return characters in the final string by spaces
-    oddch = error_line.find_first_of("\t\n\r", error_line_offset);
-    while (oddch != string::npos)
-    {
-        error_line[oddch] = ' ';
-        oddch = error_line.find_first_of("\t\n\r", error_line_offset);
-    }
+        error_line = error_line.substr(0, error + 15);
 
     // Print the error
     ERR_OUT("Syntax error in input file, command no. " << iCommandNumber << ":");
     ERR_OUT_PLAIN(error_line);
-    ERR_OUT_PLAIN(string(error_line_offset, ' ') << '^');
+    ERR_OUT_PLAIN(string(error, ' ') << '^');
 }
 
 
@@ -532,8 +524,11 @@ bool CInputFile::DiscardCommand(CTokenizer &tok)
     while (!tok.GetCurToken().IsEndToken())
     {
         char c;
+        const CToken &next = tok.GetNextToken();
 
-        if (tok.GetNextToken().GetSymbol(c))
+        if (next.WhatType() == TOKEN_ERR)
+            return false;
+        if (next.GetSymbol(c))
         {
             if (c == ';')
                 return true;
@@ -556,10 +551,9 @@ bool CInputFile::ParseInput(const char *pInputData)
 
     // Run the input through the tokenizer
     CTokenizer tok;
-    if (!tok.TokenizeInputString(pInputData))
-        return false;
+    tok.TokenizeInputString(pInputData);
 
-    string strCommandWord;
+    string strCommandWord, strReason;
     bool bResult = false;
     CToken token = tok.GetCurToken();
 
@@ -633,6 +627,8 @@ bool CInputFile::ParseInput(const char *pInputData)
             ptrdiff_t iErrOffset = 0;
             if (tok.GetCurTokenIndex() != iCmdToken)
                 iErrOffset = tok.GetLastToken().GetInputOffset() - iCmdOffset;
+            if (tok.GetLastToken().GetError(strReason))
+                ERR_OUT(strReason);
             HandleSyntaxError(numCmds, pInputData + iCmdOffset, iErrOffset);
             return false;
         }
@@ -650,7 +646,9 @@ bool CInputFile::ParseInput(const char *pInputData)
     // A new command always has to start with a WORD, so if we are here we're either at the end of file or wrong input
     if (!token.IsEndToken())
     {
-        ERR_OUT("Expecting command.");
+        if (!token.GetError(strReason))
+            strReason = "Expecting command.";
+        ERR_OUT(strReason);
         HandleSyntaxError(++numCmds, pInputData + token.GetInputOffset(), 0);
         return false;
     }

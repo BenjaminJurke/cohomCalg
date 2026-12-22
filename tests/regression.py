@@ -250,6 +250,49 @@ ambientcohom O(0,0,0);
         # A comma before the closing bracket remains valid.
         self.assertEqual(self.dimensions(vertices + "srideal [a*b,];\n" + request), [[1, 0]])
 
+    def test_integer_range(self):
+        # The musl release builds used to keep the lowest 64 bits, so that the
+        # first value became 1. Other builds stopped without any message.
+        vertices = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\n"
+        reason = "ERROR: Integer exceeds the 64-bit range."
+        for value in (2**64 + 1, 2**63, -2**63 - 1, -2**64 - 3):
+            with self.subTest(value=value):
+                line = f"ambientcohom O({value});"
+                self.assertIn(reason, self.syntax_error(vertices + line, 4, line[:30], 15))
+        self.assertIn(reason, self.syntax_error(f"vertex a | GLSM: ({2**64 + 1});", 1,
+                                                "vertex a | GLSM: (184467440737095", 18))
+        # The skipped data of other programs has to consist of valid tokens as well.
+        self.assertIn(reason, self.syntax_error(f"picardgen {2**64};", 1, "picardgen 184467440737095", 10))
+        self.assertIn(reason, self.syntax_error(f"{2**64};", 1, "184467440737095", 0))
+        # Smaller numbers are subject to the limit for charges.
+        for value in (2**63 - 1, -2**63, 2**20 + 1):
+            result = self.invoke(vertices + f"ambientcohom O({value});", "--integrated", "--nomonomfile")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"charge value {value} is out of allowed range", result.stderr)
+        self.assertEqual(self.dimensions(vertices + f"ambientcohom O({2**20});ambientcohom O({-2**20});"),
+                         [[2**20 + 1, 0], [0, 2**20 - 1]])
+
+    def test_unterminated_string(self):
+        stderr = self.syntax_error('vertex a | GLSM: (1);\nmonomialfile "x;\nvertex b | GLSM: (1);',
+                                   2, 'monomialfile "x;', 13)
+        self.assertIn("ERROR: String without closing quotation mark.", stderr)
+
+    def test_multiline_syntax_errors(self):
+        vertices = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\n"
+        request = "\nambientcohom O(0);"
+        self.syntax_error(vertices + "srideal [a*b,\n a*];" + request, 3, " a*];", 3)
+        self.syntax_error(vertices + "srideal [a*b,\n\ta*];" + request, 3, " a*];", 3)
+        self.syntax_error(vertices + "srideal\t[a*b,\ta b];" + request, 3, "srideal [a*b, a b];", 16)
+        # A missing semicolon shows up at the next command.
+        self.syntax_error(vertices + "srideal [a*b]" + request, 3, "ambientcohom O(", 0)
+        # The position in the line decides about shortening the excerpt.
+        ideal = "srideal [" + "a*b,\n" * 12
+        self.syntax_error(vertices + ideal + "a b];" + request, 3, "a b];", 2)
+        self.syntax_error(vertices + ideal + "a*b, " * 10 + "a b];" + request, 3,
+                          "a*b, a*b, a*b, a  ...  b, a*b, a*b, a b];", 38)
+        # Blank lines after the last character are not part of the command.
+        self.syntax_error(vertices + "srideal [a*b,\n\n  \n", 3, "srideal [a*b,", 13)
+
     def test_truncated_input(self):
         # Each prefix and suffix of a valid input is either computed or
         # rejected with a message. None may end the program abnormally.
