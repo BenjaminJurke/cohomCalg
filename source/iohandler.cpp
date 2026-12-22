@@ -902,7 +902,7 @@ bool CInputFile::ParseInput(const char *pInputData)
 
     if (nVertexCmds < 1)       { ERR_OUT("No coordinates are specified in the input file."); return false; }
     if (nSRidealCmds < 1)      { ERR_OUT("No Stanley-Reisner ideal generators are specified in the input file."); return false; }
-    if (nAmbientCohomCmds + vBundleRequests.size() < 1) { ERR_OUT("No ambient line bundle charges are specified in the input file."); return false; }
+    if (nAmbientCohomCmds + vBundleRequests.size() < 1) { ERR_OUT("No request (ambientcohom, cohom or equivariantcohom) is specified in the input file."); return false; }
 
     if (numGLSMch < mCoords.size() && vEquations.size() > mCoords.size() - numGLSMch)
     {
@@ -943,8 +943,8 @@ bool CInputFile::ParseInput(const char *pInputData)
         return false;
     }
 
-	if (nVertexCmds > CCmdLineArguments::GetMaxVertices())     { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxVertices() << " coordinates exceeded."); return false; }
-	if (vSRideal.size() > CCmdLineArguments::GetMaxSRgens())   { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxSRgens() << " SR generators exceeded."); return false; }
+	if (nVertexCmds > size_t(CCmdLineArguments::GetMaxVertices())) { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxVertices() << " coordinates exceeded."); return false; }
+	if (vSRideal.size() > size_t(CCmdLineArguments::GetMaxSRgens())) { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxSRgens() << " SR generators exceeded."); return false; }
 	if (nAmbientCohomCmds + vBundleRequests.size() > size_t(CCmdLineArguments::GetMaxCohoms())) { ERR_OUT("Maximum allowed number of " << CCmdLineArguments::GetMaxCohoms() << " requested cohomologies exceeded."); return false; }
 
     return true;

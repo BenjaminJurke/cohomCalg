@@ -1274,6 +1274,11 @@ ambientcohom O(0,0,0);
         results = self.bundles(source, "EndTangent", "EndTangent simple")
         self.assertEqual([x[1] for x in results], [["2", "2"], ["False", "The bundle is not simple."]])
 
+    def test_input_without_request(self):
+        result = self.invoke(self.projective_spaces(4) + "subvariety [(5)];", "--nomonomfile", "--integrated")
+        self.assertEqual(result.stdout, '{False,"Invalid input data"}')
+        self.assertIn("ERROR: No request (ambientcohom, cohom or equivariantcohom) is specified in the input file.", result.stderr)
+
     def test_monad_without_request(self):
         # The program used to stop because the monad was tested without its line bundles.
         source = self.projective_spaces(4) + "subvariety [(5)];\nmonad [(1),(1),(1),(4)],[(7)],0;\n"

@@ -59,12 +59,11 @@ Run `make clean` before changing compilers or build flags.
 )
 
 == What has been checked
-The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. Since v0.50 it also runs the commands of this manual for bundles. The following independent checks were carried out.
+The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. Since v0.50 it also runs the commands of this manual for bundles. The following independent checks were carried out. They cannot rule out errors on other inputs.
 
-- *v0.40, revision `c8469a6`.* Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
+- *v0.40, revision `c8469a6`.* Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets, counted separately for each input. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
 - *v0.42.* A separate Python program computed the homology and counted the exponents of 300,507 requests on random products, blowups, bundles, weighted and other geometries. None was wrong. Of those with extreme numbers, 207 ended with an error and 28 took too long. Both complexes and v0.41 gave the same factors on random blowups.
-
-#note[Interpreting these checks.][The totals count supports separately for each input. They measure the test coverage. They cannot rule out errors such as overflow on other inputs.]
+- *v0.50.* Separate programs computed about 5,400 Euler characteristics of bundles and 8,200 for single characters of an action. Linear algebra with explicit random equations gave about 470 single dimensions. The only five deviations were bundles that need other maps than polynomials. The program prints a warning for them.
 
 #pagebreak()
 = Citation and further reading <cite>

@@ -388,14 +388,14 @@ $X$ splits into the orbits of a torus, one for each cone of the fan. On each orb
 {"O(2)",{15,0,0,0},{}},{"Tangent",{0,101,1,0},{}},
 {"HodgeDiamond",{{1,0,0,1},{0,1,101,0},{0,101,1,0},{1,0,0,1}},{}}}
 ```
-Each `cohom` request gives a list of the name, the dimensions and the ranges of the parameters. The Hodge diamond is a list of rows. For `equivariantcohom` the name contains the character, such as `"Tangent, character 1"`.
+Each `cohom` request gives a list of the name, the dimensions and the ranges of the parameters. The Hodge diamond is a list of rows. The name contains the twist and the characters, such as `"Tangent x O(1,0)"` for `Tangent(1,0)`, `"Tangent, character 1"`, or `"Tangent, character 1,0"` with two actions.
 ```run
 ./cohomcalg --integrated examples/WCP111113.in
 ```
 ```output
 {"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}}}
 ```
-A range contains the parameter, the smallest and the largest value. The largest value can be `Infinity`. After a calculation with `generic` a fourth entry contains the note from the usual output. If a single request fails, the others are still there, and the list contains the reason in place of the dimensions.
+A range contains the parameter, the smallest and the largest value. The largest value can be `Infinity`. After a calculation with `generic` a fourth entry contains the note from the usual output. If a single request fails, the others are still there, and the list contains the reason in place of the dimensions. The exit code is 0 then.
 ```
 {"Monad",{False,"There is no bundle for the charges ..."}}
 ```

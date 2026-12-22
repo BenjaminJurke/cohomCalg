@@ -201,7 +201,7 @@ Copy `examples/P31SU8.in` to `su8.in` in the release directory. Then run
 By default the first run writes `su8.in.monoms`. The next run can reuse its multiplicities and count points for both requested divisors. When using only `--in`, give an explicit `monomialfile` path if you want a cache.
 
 - Format 10002 records the dimension, counts of coordinates and generators, ordered generator masks and the support factors in each degree. It omits charges and divisors. Reordering the SR generators can cause a cache miss.
-- Files from v0.33 to v0.41 are compatible with v0.42. Files from v0.32 are rejected and recomputed. Other nonempty files are never overwritten. Use `--nomonomfile` for an independent fresh run.
+- Files from v0.33 and later versions are compatible. Files from v0.32 are rejected and recomputed. Other nonempty files are never overwritten. Use `--nomonomfile` for an independent fresh run.
 - The file lists all combinations of independent parts. It is not written if there are more than 100,000 and the calculation takes fewer steps, because reading would take longer.
 
 #note[What to expect on SU(8).][There are 4,472 supports with nonzero multiplicities. Of these, 152 have complete cancellation in the alternating sum and 16 have partial cancellation. For the trivial bundle only the empty support contributes a point.]

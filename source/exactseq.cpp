@@ -3,6 +3,7 @@
 #include "exactseq.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 #include <stdexcept>
 

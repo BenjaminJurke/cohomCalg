@@ -213,7 +213,7 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("Syntax:  cohomcalg [--option1] [--option2] ... InputFileName [> OutputFileName]");
     CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("Command line options:");
-    CONSOLE_MSG_OUT("  --in=\"...\"      Treats the text between parentheses like additional");
+    CONSOLE_MSG_OUT("  --in=\"...\"      Treats the text between the quotes like additional");
     CONSOLE_MSG_OUT("                  input data, i.e. like appended content of the input file.");
     CONSOLE_MSG_OUT("  --nomonomfile   Prohibits usage and generation of monomial file.");
     CONSOLE_MSG_OUT("  --checkserre    Computes the Serre dual cohomology for comparison.");
