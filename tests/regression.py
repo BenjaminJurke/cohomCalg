@@ -980,6 +980,14 @@ ambientcohom O(0,0,0);
         output = self.compute(quintic + "cohom EndTangent generic;", "--nomonomfile").stdout
         self.assertIn("dim H^i(S; EndTangent) = (1, 224, 224, 1)\n        for general equations, computed", output)
 
+    def test_hodge_diamond_of_points(self):
+        # The involution fixes two of the six points and exchanges the others.
+        source = self.projective_spaces(2) + "subvariety [(2),(3)]; action 2 (0,0,1), (0,1);\n"
+        results = self.bundles(source + "equivariantcohom HodgeDiamond;", "HodgeDiamond", "Tangent")
+        self.assertEqual([x[1] for x in results], [[["4"]], [["2"]], [["6"]], ["0"]])
+        output = self.compute(source + "cohom HodgeDiamond;", "--nomonomfile").stdout
+        self.assertIn("    HodgeDiamond, h^{p,0}, h^{p,1}, ... for p = 0, 1, ...\n        6\n        Euler characteristic 6\n", output)
+
     def test_general_equations_on_a_fourfold(self):
         columns = ("3,3,3,3,0", "2,2,2,2,0", "1,0,0,0,0", "0,0,1,0,0", "0,0,0,1,0", "0,1,0,0,0", "0,1,1,0,0",
                    "0,0,1,0,1", "0,0,1,0,0", "0,-1,-1,1,-1", "0,0,0,0,1")
@@ -1260,6 +1268,11 @@ ambientcohom O(0,0,0);
                 result = self.invoke(source + f"cohom {request};\n", "--nomonomfile", "--integrated")
                 self.assertEqual(result.stdout, '{False,"Invalid input data"}')
                 self.assertIn("ERROR: Syntax error in input file, command no. 8", result.stderr)
+
+        # This curve has two components, so that each line bundle has two independent endomorphisms.
+        source = self.projective_spaces(1, 2) + "subvariety [(2,0),(0,3)];\n"
+        results = self.bundles(source, "EndTangent", "EndTangent simple")
+        self.assertEqual([x[1] for x in results], [["2", "2"], ["False", "The bundle is not simple."]])
 
     def test_monad_without_request(self):
         # The program used to stop because the monad was tested without its line bundles.

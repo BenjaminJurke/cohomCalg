@@ -395,8 +395,18 @@ bool CKoszul::CheckMaps(CGeometry &geometry)
 // V x V* from the products of the sequences for V and V*
 Cohomology CKoszul::Endomorphisms(bool simple, const Charges &character, bool withDual)
 {
+    const bool invariant = character == Charges(character.size(), 0);
+    const auto requireSimple = [&](const Cohomology &end)
+    {
+        if (simple && !ambient.collecting) system.RequireZero(end[0] - LinearForm(invariant ? 1 : 0));
+    };
     if (!rank) return Cohomology(dimX + 1);
-    if (rank == 1) return Get(LINE, character);
+    if (rank == 1)
+    {
+        const Cohomology &line = Get(LINE, character);
+        requireSimple(line);
+        return line;
+    }
     Cohomology eTimesM(dimX + 1), nTimesE(dimX + 1), mTimesV(dimX + 1);
     for (const auto &m : monad.M) AddTo(eTimesM, Get(SUM_E, Combine(character, m, -1)), 1);
     for (const auto &n : monad.N) AddTo(nTimesE, Get(SUM_E_DUAL, Combine(character, n, 1)), 1);
@@ -414,8 +424,7 @@ Cohomology CKoszul::Endomorphisms(bool simple, const Charges &character, bool wi
     // The multiples of the identity split off.
     const Cohomology &structure = Get(LINE, character);
     for (size_t i = 0; i <= dimS; ++i) system.RequireNonNegative(end[i] - structure[i]);
-    const bool invariant = character == Charges(character.size(), 0);
-    if (simple) system.RequireZero(end[0] - LinearForm(invariant ? 1 : 0));
+    requireSimple(end);
     // Without a twist, the dual of End x K only differs in the character.
     if (withDual && dual != character && equal(dual.begin(), dual.begin() + id.GetNumGLSMch(), character.begin()))
         RequireDual(end, Endomorphisms(simple, dual, false));
@@ -516,6 +525,7 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
         note += "This assumes that " + assumption + ", which was not completely checked";
     }
     result = Describe(result.rows, result.name);
+    result.isDiamond = request.type == CInternalData::HODGE_DIAMOND;
     result.note = note;
     return result;
 }
@@ -794,7 +804,7 @@ void CKoszul::Print(const CInternalData &id, const vector<Result> &results)
     {
         if (!result.error.empty())
             MSG_OUT("    " << result.name << ": " << result.error);
-        else if (result.rows.size() == 1)
+        else if (!result.isDiamond)
             MSG_OUT("    dim H^i(S; " << result.name << ") = (" << RowToString(result.rows[0], result.names, ", ") << ")");
         else
         {
@@ -831,8 +841,8 @@ string CKoszul::Summarize(const vector<Result> &results)
         }
         out << ",{\"" << result.name << "\",{";
         for (size_t p = 0; p < result.rows.size(); ++p)
-            out << (p ? "," : "") << (result.rows.size() > 1 ? "{" : "") << RowToString(result.rows[p], result.names, ",")
-                << (result.rows.size() > 1 ? "}" : "");
+            out << (p ? "," : "") << (result.isDiamond ? "{" : "") << RowToString(result.rows[p], result.names, ",")
+                << (result.isDiamond ? "}" : "");
         out << "},{";
         const char *separator = "";
         for (const auto &range : result.ranges)

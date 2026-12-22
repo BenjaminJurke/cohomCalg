@@ -24,6 +24,7 @@ class CKoszul
     {
         std::string name;                  // of the bundle
         std::vector<Cohomology> rows;      // one, or all h^{p,q} for a Hodge diamond
+        bool isDiamond = false;            // also has only one row if S consists of points
         std::map<size_t, std::string> names;                  // of the unknowns that are left
         std::map<size_t, LinearSystem::Range> ranges;
         std::string error;                 // instead of a result
