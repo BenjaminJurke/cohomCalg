@@ -101,7 +101,7 @@ The character is $omega^(p_2+p_6)$. All six terms have negative support `u1*u2*u
 
 Each character occurs four times, as in equation 134 of the paper. The invariant part has dimension four and the remaining part eight.
 
-#note("Verify the split.", warn: true)[In the v0.3 notebook the helper reads `CohomologyFactor`, but the accumulation does not visibly apply it. The complementary part is computed by subtraction, so the total can still agree. Use the character counts above to test a local installation. This is a source review observation.]
+#note("Verify the split.", warn: true)[Fixed in v0.42. Earlier copies of the notebook count a contribution with a factor of two only once and give 2 and 10 here. For actions of order three or more they can also be wrong when the coordinate names are not in alphabetical order. The total still agrees. Use the character table to test your copy.]
 
 #pagebreak()
 = Tangent bundles and monads <monads>
