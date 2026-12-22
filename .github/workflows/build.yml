@@ -60,8 +60,17 @@ jobs:
         include:
           - target: linux-x64
             runner: ubuntu-24.04
+            platform: linux/amd64
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+            platform: linux/arm64
+          - target: linux-riscv64
+            runner: ubuntu-24.04
+            platform: linux/riscv64
+          - target: macos-x64
+            runner: macos-26-intel
+          - target: macos-arm64
+            runner: macos-26
           - target: windows-x64
             runner: windows-2025
     env:
@@ -72,13 +81,31 @@ jobs:
         with:
           persist-credentials: false
 
+      # GitHub has no RISC-V runners. The kernel passes RISC-V programs to QEMU
+      # in the container as well as in the tests on the runner itself.
+      - name: Install QEMU for RISC-V
+        if: matrix.target == 'linux-riscv64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static
+          sudo systemctl restart systemd-binfmt
+          grep -x enabled /proc/sys/fs/binfmt_misc/qemu-riscv64
+
       - name: Build with musl and test on Ubuntu
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD:/src" -w /src \
+          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src \
             alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf \
             sh -ec 'apk add --no-cache make g++; make -j4 LDFLAGS="-static -s"'
           python3 tests/regression.py -v
+          python3 tools/package.py "$TARGET_OS_ARCH" --tag "$RELEASE_TAG"
+
+      - name: Build and test on macOS
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          make -j4 test
           python3 tools/package.py "$TARGET_OS_ARCH" --tag "$RELEASE_TAG"
 
       - name: Install MinGW-w64
@@ -127,6 +154,9 @@ jobs:
           assets=(
             cohomcalg-linux-x64.tar.gz
             cohomcalg-linux-arm64.tar.gz
+            cohomcalg-linux-riscv64.tar.gz
+            cohomcalg-macos-x64.tar.gz
+            cohomcalg-macos-arm64.tar.gz
             cohomcalg-windows-x64.zip
             cohomcalg-manual.pdf
           )

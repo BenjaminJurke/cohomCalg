@@ -16,11 +16,16 @@ Starting with v0.33, you can download standalone executables and example inputs 
 | --- | --- | --- |
 | Linux x64 (Intel or AMD) | [cohomcalg-linux-x64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-linux-x64.tar.gz) | `./cohomcalg examples/CP2.in` |
 | Linux ARM64 (AArch64) | [cohomcalg-linux-arm64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-linux-arm64.tar.gz) | `./cohomcalg examples/CP2.in` |
+| Linux RISC-V (RV64GC) | [cohomcalg-linux-riscv64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-linux-riscv64.tar.gz) | `./cohomcalg examples/CP2.in` |
+| macOS 11 or later (Apple silicon) | [cohomcalg-macos-arm64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-macos-arm64.tar.gz) | `./cohomcalg examples/CP2.in` |
+| macOS 11 or later (Intel) | [cohomcalg-macos-x64.tar.gz](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-macos-x64.tar.gz) | `./cohomcalg examples/CP2.in` |
 | Windows x64 | [cohomcalg-windows-x64.zip](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/cohomcalg-windows-x64.zip) | `.\cohomcalg.exe examples\CP2.in` |
 
-The first result for the trivial line bundle `O(0)` should be `(1, 0, 0)`. To run a different calculation, pass the path to your own input file. You can move the executable on its own. The Linux builds link statically with musl. The Windows build uses only system DLLs included with Windows 10 and 11.
+The first result for the trivial line bundle `O(0)` should be `(1, 0, 0)`. To run a different calculation, pass the path to your own input file. You can move the executable on its own. The Linux builds link statically with musl. The Windows build uses only system DLLs included with Windows 10 and 11. The RISC-V and macOS builds are available starting with v0.42.
 
-To verify a download, save [SHA256SUMS](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/SHA256SUMS) alongside the archive. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash .\cohomcalg-windows-x64.zip -Algorithm SHA256` with the corresponding entry in `SHA256SUMS`.
+The macOS builds use only system libraries. They are not signed by a registered Apple developer, so macOS may block a copy downloaded with a browser. In this case, run `xattr -d com.apple.quarantine cohomcalg` once in the extracted directory.
+
+To verify a download, save [SHA256SUMS](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/SHA256SUMS) alongside the archive. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`. On macOS, compare the output of `shasum -a 256` for the archive with its entry in `SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash .\cohomcalg-windows-x64.zip -Algorithm SHA256` with the corresponding entry in `SHA256SUMS`.
 
 # How v0.40 speeds up the calculation
 
@@ -59,7 +64,7 @@ For technical support or related questions, [email us](mailto:mail@benjaminjurke
 
 # Building from source
 
-The repository includes [PolyLib](source/polylib_mod/README.md). On Linux, install GNU Make, GCC and G++. The regression tests use Python 3. Run these commands from the repository root.
+The repository includes [PolyLib](source/polylib_mod/README.md). On Linux, install GNU Make, GCC and G++. The regression tests use Python 3. On macOS, `xcode-select --install` provides all of these tools with Clang as the compiler. Run these commands from the repository root.
 
 ```sh
 make -j4
@@ -87,11 +92,11 @@ Run `make check-manual` to compile and validate the PDF with the [veraPDF CLI](h
 
 ## Publishing a release
 
-Pull requests, pushes to `master` and manual runs build and test all three targets and validate the manual. The archives and the PDF are saved as separate workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Publication requires all three builds and the PDF/A check to pass. The release includes the three archives, the validated `cohomcalg-manual.pdf` and `SHA256SUMS` covering all four files.
+Pull requests, pushes to `master` and manual runs build and test all six targets and validate the manual. GitHub provides native runners except for RISC-V, which uses QEMU. The archives and the PDF are saved as separate workflow artifacts. To publish, check that `APP_VERSION` in [source/main.cpp](source/main.cpp) and the changelog are current. Once the branch build passes, push a matching version tag (for example, `v0.40` for `0.40`). The tag build checks each executable's version and dependencies, runs the test suite and tries the packaged example. Publication requires all six builds and the PDF/A check to pass. The release includes the six archives, the validated `cohomcalg-manual.pdf` and `SHA256SUMS` covering all seven files.
 
 # Changelog
 
-* **v0.42** (December 2026) Fixed the Linux release builds silently reducing integers beyond 64 bits, so that `O(18446744073709551617)` computed `O(1)`. Such integers and unterminated strings are now syntax errors on every platform. A `monomialfile` statement no longer overwrites a file that is not a monomial file. Arithmetic overflow in PolyLib ends with an error message instead of aborting. With `--integrated`, invalid options and missing input files also produce a `{False,...}` reply. The `--maxverts`, `--maxsrgens` and `--maxcohoms` options reject values such as `12.5`. Syntax errors in commands of several lines show the line with the error.
+* **v0.42** (December 2026) Fixed the Linux release builds silently reducing integers beyond 64 bits, so that `O(18446744073709551617)` computed `O(1)`. Such integers and unterminated strings are now syntax errors on every platform. A `monomialfile` statement no longer overwrites a file that is not a monomial file. Arithmetic overflow in PolyLib ends with an error message instead of aborting. With `--integrated`, invalid options and missing input files also produce a `{False,...}` reply. The `--maxverts`, `--maxsrgens` and `--maxcohoms` options reject values such as `12.5`. Syntax errors in commands of several lines show the line with the error. Added standalone builds for Linux on RISC-V and for macOS on Apple silicon and Intel.
 * **v0.41** (December 2026) Fixed two aborts on malformed input, which is now reported as a syntax error: an unknown command at the start of the input, and input ending inside an `srideal` list. Fixed the syntax error excerpt reading past the end of the input. The `srideal` list now requires a closing bracket and `*` between coordinate names. Fixed `--maxcohoms` rejecting values above 64 instead of 1,024, and the duplicate coordinate error not showing the name. Added the illustrated Typst manual to the release files.
 * **v0.40** (December 2026) Replaced exhaustive subset traversal with sparse union counts, added induced fan homology and accelerated integer point counting. Preserved v0.33 cache and output formats.
 * **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.

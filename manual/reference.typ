@@ -5,20 +5,24 @@
 #lead[The executable is self-contained. The example inputs, this manual and the optional notebook can be used independently of the compiler toolchain.]
 
 == Choose a release
-#link(repo + "/releases")[GitHub Releases] provides the platform archives. The Linux executables are statically linked with musl. The Windows executable uses system DLLs. Extract the archive before running a program. To verify a download on Linux, put `SHA256SUMS` beside the downloaded files and run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash -Algorithm SHA256` on each file with its entry.
+#link(repo + "/releases")[GitHub Releases] provides the platform archives. The Linux executables are statically linked with musl. The Windows and macOS executables use system libraries. To verify a download on Linux, put `SHA256SUMS` beside the downloaded files and run `sha256sum --check --ignore-missing SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash -Algorithm SHA256` on each file with its entry.
 
 #tab((1.42fr,1.3fr), ([Archive], [Platform]),
   [`cohomcalg-linux-x64.tar.gz`], [Linux on Intel or AMD x86-64],
   [`cohomcalg-linux-arm64.tar.gz`], [Linux on AArch64],
+  [`cohomcalg-linux-riscv64.tar.gz`], [Linux on RISC-V (RV64GC)],
+  [`cohomcalg-macos-arm64.tar.gz`], [macOS 11 or later on Apple silicon],
+  [`cohomcalg-macos-x64.tar.gz`], [macOS 11 or later on Intel],
   [`cohomcalg-windows-x64.zip`], [Windows x64],
 )
+The macOS builds are not signed by a registered Apple developer. If macOS blocks a copy downloaded with a browser, run `xattr -d com.apple.quarantine cohomcalg` once.
+
 In an extracted archive, inputs are in `examples/`. In a source checkout, inputs and the notebook are in `bin/`. From the repository root, replace `./cohomcalg examples/CP2.in` with `./bin/cohomcalg bin/CP2.in`.
 
-== Linux
-Install GNU Make, GCC and G++. The test suite also needs Python 3. The source tree includes the C code for PolyLib.
+== Linux and macOS
+On Linux, install GNU Make, GCC and G++. The test suite also needs Python 3. On macOS, `xcode-select --install` provides all required tools.
 ```
-make -j4
-make test
+make -j4 test
 ./bin/cohomcalg bin/CP2.in
 ```
 
@@ -32,7 +36,7 @@ make -j4 CC=gcc CXX=g++ EXEEXT=.exe LDFLAGS="-static -s" \
 ./bin/cohomcalg.exe bin/CP2.in
 ```
 
-Run `make clean` before changing compilers or build flags. The default build and the native test suite do not require Typst or Mathematica.
+Run `make clean` before changing compilers or build flags.
 
 #note[Build this manual.][From the same source tree use `make manual` with Typst 0.15.1. The output is `dist/cohomcalg-manual.pdf`. With the veraPDF command line program installed, `make check-manual` builds and validates the PDF/A-2u file.]
 
@@ -49,8 +53,8 @@ Run `make clean` before changing compilers or build flags. The default build and
   [v0.32 · Dec 2017], [Standard C++ threads. The earlier LaTeX manual describes this implementation.],
   [v0.33 · Dec 2026], [Signed boundaries recover all surviving degrees. Counts above 32 bits are preserved. Updated PolyLib and standalone release builds.],
   [v0.40 · Dec 2026], [Sparse union tables, induced homology and projection with integer lifting. The v0.33 cache format remains usable.],
-  [v0.41 · Dec 2026], [Syntax errors replace two aborts on malformed input. Error excerpts end with the input. An `srideal` list requires its closing bracket and `*` between names. `--maxcohoms` accepts values up to 1,024. The duplicate name error shows the name.],
-  [v0.42 · Dec 2026], [Integers beyond 64 bits are rejected everywhere. PolyLib overflow is an error. `monomialfile` keeps unrelated files.],
+  [v0.41 · Dec 2026], [Syntax errors replace two aborts on malformed input. An `srideal` list requires its closing bracket and `*` between names. `--maxcohoms` accepts values up to 1,024.],
+  [v0.42 · Dec 2026], [Integers beyond 64 bits are rejected everywhere. PolyLib overflow is an error. `monomialfile` keeps unrelated files. New builds for RISC-V and macOS.],
 )
 
 == What has been checked

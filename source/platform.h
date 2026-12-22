@@ -66,7 +66,7 @@
 #elif defined(__unix__)
     #define APP_TARGET_OS "Linux/Unix"
 #elif (defined(__APPLE__) && defined(__MACH__))
-    #define APP_TARGET_OS "MacOS X"
+    #define APP_TARGET_OS "macOS"
 #else
     #define APP_TARGET_OS "Unrecognized OS"
 #endif
@@ -75,6 +75,8 @@
     #define APP_ARCH "x86-64 / 64 bit"
 #elif defined(__aarch64__) || defined(_M_ARM64)
     #define APP_ARCH "ARM64 / 64 bit"
+#elif (defined(__riscv) && (__riscv_xlen == 64))
+    #define APP_ARCH "RISC-V / 64 bit"
 #elif (defined(_M_IA64))
     #define APP_ARCH "ia64 (Itanium) / 64 bit"
 #elif (defined(_M_IX86) || defined (__i386__))

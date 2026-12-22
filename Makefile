@@ -14,6 +14,8 @@ SOURCES := $(wildcard source/*.cpp)
 POLYLIB := $(wildcard source/polylib_mod/*.c)
 OBJECTS := $(SOURCES:source/%.cpp=build/%.o) $(POLYLIB:source/%.c=build/%.o)
 INCLUDES := -Isource -Isource/polylib_mod -DPOLYLIB_BITS=64
+# The code needs C++11, which is not the default of every compiler.
+CXXSTD   := -std=gnu++11
 
 .PHONY: all test manual check-manual clean
 all: $(TARGET)
@@ -34,7 +36,7 @@ $(TARGET): $(OBJECTS) | bin
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lpthread -o $@
 
 build/%.o: source/%.cpp Makefile | build
-	$(CXX) $(INCLUDES) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXSTD) $(INCLUDES) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 build/polylib_mod/%.o: source/polylib_mod/%.c Makefile | build/polylib_mod
 	$(CC) $(INCLUDES) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@

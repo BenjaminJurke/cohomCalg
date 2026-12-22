@@ -9,7 +9,7 @@
 Choose an archive from #link(repo + "/releases")[GitHub Releases], extract it and open a terminal in the resulting `cohomcalg` directory. Keep the `examples` directory beside the executable for the commands in this manual.
 
 #tab((1.1fr, 2fr), ([Platform], [Command]),
-  [Linux x64 or ARM64], [`./cohomcalg examples/CP2.in`],
+  [Linux and macOS], [`./cohomcalg examples/CP2.in`],
   [Windows x64, PowerShell], [`.\cohomcalg.exe examples\CP2.in`],
 )
 
