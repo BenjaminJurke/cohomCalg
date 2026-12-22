@@ -1,0 +1,37 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%    Example input file for cohomCalg
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file contains the geometry data of a Calabi-Yau fourfold from
+% arXiv:0912.3524, which two equations define in a toric variety of
+% dimension 6
+%
+
+% The vertices and GLSM charges:
+    vertex v1  | GLSM:  ( 3,  3,  3,  3,  0 );
+    vertex v2  | GLSM:  ( 2,  2,  2,  2,  0 );
+    vertex v3  | GLSM:  ( 1,  0,  0,  0,  0 );
+    vertex v4  | GLSM:  ( 0,  0,  1,  0,  0 );
+    vertex v5  | GLSM:  ( 0,  0,  0,  1,  0 );
+    vertex v6  | GLSM:  ( 0,  1,  0,  0,  0 );
+    vertex v1s | GLSM:  ( 0,  1,  1,  0,  0 );
+    vertex v7  | GLSM:  ( 0,  0,  1,  0,  1 );
+    vertex v8  | GLSM:  ( 0,  0,  1,  0,  0 );
+    vertex v9  | GLSM:  ( 0, -1, -1,  1, -1 );
+    vertex v10 | GLSM:  ( 0,  0,  0,  0,  1 );
+
+% The Stanley-Reisner ideal:
+    srideal [v3*v9,  v5*v9,  v7*v10,  v1*v2*v3,  v4*v1s*v8,  v4*v7*v8,
+             v4*v8*v9,  v5*v6*v1s,  v5*v6*v10,  v1*v2*v6*v1s];
+
+% Computation time for this example is quasi-instantaneous,
+% so turn off intermediate files:
+    monomialfile off;
+
+% The charges of the two equations:
+    subvariety [( 6, 6, 6, 6, 0 ), ( 0, 0, 2, 1, 1 )];
+
+% All Hodge numbers of the fourfold:
+    cohom HodgeDiamond;

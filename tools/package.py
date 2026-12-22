@@ -107,7 +107,7 @@ def main():
             "The executable can also be used on its own. See Proper Citation.txt\n"
             "for citation information and LICENSE and licenses/ for license terms.\n\n"
             f"User manual\n{manual}\n\n"
-            f"Source and optional Koszul extension\n{project}/tree/{ref}\n",
+            f"Source code\n{project}/tree/{ref}\n",
             encoding="utf-8",
         )
         output = ROOT / "dist" / f"cohomcalg-{args.target}"

@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -770,7 +771,7 @@ ambientcohom O(0,0,0);
             self.assertIn("--threads=N", result.stderr)
 
     def test_integrated_reply_to_invalid_options(self):
-        # The Koszul extension reads the reply without checking the exit code.
+        # Other programs may read the reply without checking the exit code.
         source = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(0);\n"
         for options in (["--integrated", "--unknown"], ["--unknown", "--integrated"],
                         ["--integrated", "--verbose3", "--maxcohoms=0"], ["--integrated", "missing"]):
@@ -1133,6 +1134,53 @@ ambientcohom O(0,0,0);
         self.assertIn("a1", before[1])
         note = "The calculation for general equations needs matrices with more than 50000 rows."
         self.assertEqual(after, before + [note])
+
+    def test_supplied_bundles(self):
+        for name, expected in (
+            ("Quintic", '{{0,0,0,0,0},{}},{{15,0,0,0,0},{{0,1*1}}},{"O(2)",{15,0,0,0},{}},{"Tangent",{0,101,1,0},{}},'
+                        '{"HodgeDiamond",{{1,0,0,1},{0,1,101,0},{0,101,1,0},{1,0,0,1}},{}}'),
+            ("WCP111113", '{"O(2,8)",{487,0,0,0},{}},{"Tangent",{0,86,2,0},{}},{"Monad",{0,101,1,0},{}},'
+                          '{"DualMonad",{0,1,101,0},{}},{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}}}'),
+            ("Fourfold", '{"HodgeDiamond",{{1,0,0,0,1},{0,5,0,1115,0},{0,0,4524,0,0},{0,1115,0,5,0},{1,0,0,0,1}},{}}'),
+        ):
+            with self.subTest(name=name):
+                result = self.compute((BIN / f"{name}.in").read_text(), "--integrated")
+                self.assertEqual(result.stdout, "{True," + expected + "}")
+                self.assertNotIn("WARNING", result.stderr)
+
+    def test_manual_commands(self):
+        # In the source of the manual, a word marks complete inputs, parts of the supplied
+        # inputs, commands and their output. The line breaks of the manual do not matter.
+        def join(text):
+            return "".join(text.split())
+
+        commands = 0
+        for chapter in ("native", "koszul", "mathematics"):
+            text = (HERE.parent / "manual" / f"{chapter}.typ").read_text(encoding="utf-8")
+            source = excerpt = output = ""
+            for kind, block in re.findall(r"^```(input|excerpt|run|output)\n(.*?)^```$", text, re.M | re.S):
+                with self.subTest(chapter=chapter, block=block):
+                    if kind == "input":
+                        source = block
+                        output = ""
+                    elif kind == "excerpt":
+                        excerpt = block
+                    elif kind == "run":
+                        *options, name = shlex.split(block)[1:]
+                        path = BIN / Path(name).name if name.startswith("examples/") else HERE / name
+                        contents = path.read_text() if path.exists() else source
+                        self.assertIn(join(excerpt), join(re.sub("%.*", "", contents)))
+                        excerpt = ""
+                        result = self.compute(contents, *options)
+                        output = result.stdout + result.stderr
+                        commands += 1
+                    else:
+                        if not output:
+                            result = self.compute(source)
+                            output = result.stdout + result.stderr
+                        # A number at the end of the block has to be complete.
+                        self.assertRegex(join(output), re.escape(join(block)) + r"(?!\d)")
+        self.assertGreater(commands, 15)
 
     def test_visual_studio_project(self):
         root = HERE.parent

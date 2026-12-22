@@ -20,8 +20,8 @@
 #let book(body) = {
   set document(title: "cohomCalg " + version + " — User manual",
     author: ("Benjamin Jurke", "Thorsten Rahn"),
-    description: "Line bundle cohomology on toric varieties and the Koszul extension",
-    keywords: ("cohomCalg", "toric geometry", "sheaf cohomology", "Koszul", "Stanley–Reisner"))
+    description: "Cohomology of line bundles on toric varieties and of bundles on complete intersections",
+    keywords: ("cohomCalg", "toric geometry", "sheaf cohomology", "Koszul", "complete intersection", "Hodge numbers", "Stanley–Reisner"))
   set page(paper: "a4", margin: (x: 22mm, top: 24mm, bottom: 23mm),
     header: context if here().page() > 1 [
       #text(size: 12pt, weight: "bold", brand) #h(4pt) #text(size: 9.5pt, fill: slate, version)
@@ -72,10 +72,10 @@
     let loc = topic.location()
     let section = unit.at(loc)
     if section != prev {
-      block(above: 17pt, below: 5pt, eyebrow(section))
+      block(above: 14pt, below: 4pt, eyebrow(section))
       prev = section
     }
-    block(width: 100%, above: 0pt, below: 0pt, inset: (y: 5.1pt),
+    block(width: 100%, above: 0pt, below: 0pt, inset: (y: 3.9pt),
       link(loc)[#text(fill: ink, size: 12.5pt, topic.body)
         #box(width: 1fr, inset: (x: 8pt), line(length: 100%, stroke: (thickness: 0.6pt, paint: hair, dash: "dotted")))
         #text(size: 11.5pt, weight: "semibold", number-width: "tabular", fill: teal, folio(loc.page()))])

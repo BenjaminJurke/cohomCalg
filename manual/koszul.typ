@@ -1,200 +1,412 @@
 #import "style.typ": *
 #import "figures.typ": restriction, hodge-diamond
-#part("The Koszul extension")
+#part("Subvarieties and bundles")
 
-= Set up the Mathematica notebook <notebook>
-#lead[The optional notebook uses the native executable to compute ambient line bundle cohomology. It assembles exact sequences for subvarieties and bundles. Some dimensions can depend on maps the notebook cannot evaluate.]
+// tests/regression.py runs the commands of this chapter and compares the output.
+// The words input, excerpt, run and output behind the quotes select the blocks.
+= Bundles on a quintic <bundles>
+#lead[Let $S$ be the common zero locus of general polynomials on a toric variety $X$. Starting with v0.50 the program also computes the cohomology of line bundles, the tangent bundle and other bundles on $S$.]
 
-== Connect the two programs
-The source tree contains `bin/cohomCalg Koszul extension v0.3.nb`, originally written for Mathematica 7 and 8. Copy the notebook beside the executable or set `cohomCalgPath` to the directory containing it. Save the notebook before using `NotebookDirectory[]`.
+The quintic threefold in $PP^4$ is the zero locus of a polynomial of degree 5. The file `examples/Quintic.in` describes $PP^4$ as usual. The next statements add the quintic and three requests.
+```excerpt
+subvariety [( 5 )];
+cohom O( 2 );
+cohom Tangent;
+cohom HodgeDiamond;
+```
+```run
+./cohomcalg examples/Quintic.in
+```
+After the results for $PP^4$ itself, the program prints
+```output
+Cohomology on the complete intersection S:
+==========================================
+    dim H^i(S; O(2)) = (15, 0, 0, 0)
+
+    dim H^i(S; Tangent) = (0, 101, 1, 0)
+
+    HodgeDiamond, h^{p,0}, h^{p,1}, ... for p = 0, 1, ...
+        1  0  0  1
+        0  1  101  0
+        0  101  1  0
+        1  0  0  1
+        Euler characteristic -200
+```
+
+== Read the answer
+The quintic has dimension three. Each vector therefore has the four entries $h^0,...,h^3$, one less than for $PP^4$.
+
+- The line bundle $cal(O)_S (2)$ has 15 sections, the quadrics in five variables.
+- The tangent bundle $T_S$ has $h^1=101$. This is the number of deformations of the complex structure of $S$. The number $h^2 (T_S)=1$ is $h^(2,2)=h^(1,1)$, because $T_S = Lambda^2 T_S^*$ on a Calabi–Yau threefold.
+- The Hodge diamond is printed as a table. Row $p$ and column $q$ contain $h^(p,q)=h^q (S, Lambda^p T_S^*)$, both starting with zero.
+
+Only the degrees of the equations are needed. The results hold for all equations of these degrees that define a smooth complete intersection, unless the program says otherwise.
+
+#pagebreak()
+= Statements for subvarieties <statements>
+#lead[Three statements describe $S$, a bundle and a group action. Two more ask for results. All of them can be combined with `ambientcohom` requests.]
 
 ```
-cohomCalgPath = NotebookDirectory[];
-cohomCalgExecutable = "./cohomcalg";
+subvariety [(1,4),(1,4)];
+monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 1;
+action 2 (0,0,0,0,0,0,1), (0,0);
+cohom Tangent(1,0) generic;
+equivariantcohom O(5,3);
 ```
 
-On Windows set `cohomCalgExecutable = "cohomcalg.exe";` instead. Edit these assignments in the initialization cell itself. Evaluate that cell with Shift+Enter after starting a kernel, then evaluate the ambient geometry definitions and your calls. The notebook sets the working directory and passes requests through `--in` and `--integrated`.
+- `subvariety` lists the charges of the equations. There can be as many equations as $X$ has dimensions. Without this statement $S$ is the ambient space $X$.
+- `monad` defines a bundle $V$ by two lists of charges and the number $r$ of trivial summands, see #see(<monads>).
+- `action` defines a cyclic group that multiplies the coordinates by roots of unity, see #see(<characters>). Several `action` statements define a product of such groups.
+- `cohom` asks for the cohomology of a bundle on $S$, and `equivariantcohom` for the dimension of each character.
 
-== Supply the ambient geometry
-The three entries are a list of symbols, a list of forbidden sets and the charge tuple for each symbol in the same order. Keep the coordinate symbols unassigned. This is the original five-dimensional example, a resolution of $PP^5_(1,1,1,1,1,3)$.
+Use `subvariety` and `monad` at most once.
 
-```
-P111113 = {
-  {x1,x2,x3,x4,x5,x6,x7},
-  {{x1,x6},{x2,x3,x4,x5,x7}},
-  {{1,3},{0,1},{0,1},{0,1},{0,1},{1,0},{0,1}}
-};
-ci = {{1,4},{1,4}};
-```
+== Names of the bundles
+The charges of a line bundle behind the name give a twist. For example `Tangent(1,0)` is $T_S times.o cal(O)_S (1,0)$.
+#tab((2.1fr, 1.6fr, 0.7fr), ([Name], [Bundle], [Twist]),
+  [`O(2,8)`], [Line bundle $cal(O)_S (2,8)$], [required],
+  [`Tangent`, `Cotangent`], [$T_S$ and $T_S^*$], [optional],
+  [`Lambda2Tangent`, `Lambda2Cotangent`], [$Lambda^2 T_S$ and $Lambda^2 T_S^*$], [optional],
+  [`Monad`, `DualMonad`], [$V$ and $V^*$], [optional],
+  [`Lambda2Monad`, `Lambda2DualMonad`], [$Lambda^2 V$ and $Lambda^2 V^*$], [optional],
+  [`EndTangent`, `EndMonad`], [$T_S times.o T_S^*$ and $V times.o V^*$], [none],
+  [`HodgeDiamond`], [$Lambda^p T_S^*$ for all $p$], [none],
+)
+Any digit from 0 to 9 can replace the 2 of the exterior powers.
 
-== Start with the ambient space
-```
-CohomologyOf["LineBundle", P111113, {{},{2,8}}, "Verbose-1"]
-```
-
-An empty list of defining equations asks for the ambient space. The expected dimensions are `{636,0,0,0,0,0}`. Replace the empty list by `ci` to restrict to the common zero locus of two divisors of class $(1,4)$.
-
-#note[Scope of the examples.][The notebook is a historical companion. The examples below use its definitions and saved results, with independent checks of selected ambient counts. The corrections in v0.42 were tested with the free program Mathics. Compatibility with a particular Wolfram installation needs a local run.]
+== Words behind a bundle
+The word `generic` asks for the dimensions that the exact sequences leave open, see #see(<generic>). The word `simple` is available for `EndTangent` and `EndMonad`. It states that all global endomorphisms are multiples of the identity, see #see(<unknowns>).
 
 #pagebreak()
 = Restrict a line bundle <koszul>
-#lead[Let $S$ be the zero locus of a regular section of $cal(O)_X (F)$. Twisting its ideal sequence by $cal(O)_X (E)$ relates two ambient twists to the bundle of interest.]
+#lead[Let $S$ be the zero locus of a nonzero section of $cal(O)_X (F)$. Twisting its ideal sequence by $cal(O)_X (E)$ relates two line bundles on $X$ to the one on $S$.]
 
 $ 0 arrow.r cal(O)_X (E-F) arrow.r cal(O)_X (E) arrow.r cal(O)_S (E) arrow.r 0 $
 
-== A quintic in projective four-space
-Take $X=PP^4$, $F=5$ and $E=2$. The file `examples/Quintic.in` requests twists $-3$ and $2$ on the ambient space. All groups of the first bundle vanish. The second has fifteen sections and no higher cohomology. In the long exact sequence the zero groups on both sides force the restriction map to be an isomorphism.
+== The quintic again
+For $X=PP^4$, $F=5$ and $E=2$ the sequence contains the twists $-3$ and $2$. These are the two `ambientcohom` requests in `examples/Quintic.in`. All groups of the first bundle vanish. The second one has fifteen sections and no higher cohomology. Hence the restriction of sections to $S$ is an isomorphism.
 
 #restriction
 
-The restricted bundle has dimensions $(15,0,0,0)$ on the threefold. Compare this with the five entries for each ambient request. In the notebook the same computation is
-
-```
-p4 = {{a,b,c,d,e}, {{a,b,c,d,e}}, {{1},{1},{1},{1},{1}}};
-CohomologyOf["LineBundle", p4, {{{5}},{2}}]
-```
-
 == Two equations of degree (1,4)
-For a regular complete intersection of two divisors $F_1,F_2$, the Koszul resolution uses the ambient twists $E-F_1-F_2$, $E-F_1$, $E-F_2$ and $E$. Use the definitions on #see(<notebook>).
-
+For two equations with the classes $F_1$ and $F_2$, the Koszul resolution has three terms on $X$,
+$ 0 arrow.r cal(O)_X (E-F_1-F_2) arrow.r cal(O)_X (E-F_1) plus.o cal(O)_X (E-F_2) arrow.r cal(O)_X (E) arrow.r cal(O)_S (E) arrow.r 0. $
+The file `examples/WCP111113.in` describes a resolution of the weighted projective space $PP^5_(1,1,1,1,1,3)$. There $S$ is a Calabi–Yau threefold with two equations of the class $(1,4)$. The file asks for $E=(2,8)$. The next command adds the terms on $X$.
+```run
+./cohomcalg --in="ambientcohom O(0,0); ambientcohom O(1,4);
+  ambientcohom O(2,8);" examples/WCP111113.in
 ```
-CohomologyOf["LineBundle", P111113, {ci,{2,8}}, "Verbose3"]
+```output
+    dim H^i(A; O(   0,   0 )) = (   1,   0,   0,   0,   0,   0 )
+
+    dim H^i(A; O(   1,   4 )) = (  75,   0,   0,   0,   0,   0 )
+
+    dim H^i(A; O(   2,   8 )) = ( 636,   0,   0,   0,   0,   0 )
 ```
-
-#tab((1.5fr, 1fr, 1fr, 1fr), ([Term], [Class], [Copies], [Sections per copy]),
-  [$E-F_1-F_2$], [$(0,0)$], [1], [1],
-  [$E-F_1$ and $E-F_2$], [$(1,4)$], [2], [75],
-  [$E$], [$(2,8)$], [1], [636],
-)
-The higher ambient groups vanish. Consequently $636-2 dot 75+1=487$ and the restricted dimensions are $(487,0,0,0)$.
-
-#note("Check the geometry.", warn: true)[The notebook does not test transversality. Tangent bundles and Hodge numbers also need a smooth $S$. If $S$ meets singularities of a weighted space, the numbers do not include a resolution. When several adjacent groups in a long exact sequence are nonzero, exactness alone may leave undetermined map ranks. Preserve symbolic parameters until there is geometric information to fix them.]
+```output
+    dim H^i(S; O(2,8)) = (487, 0, 0, 0)
+```
+The higher groups on $X$ vanish, so that $h^0 = 636 - 2 dot 75 + 1 = 487$. With nonzero higher groups the program splits the resolution into short exact sequences and solves all of them together, see #see(<sequences>).
 
 #pagebreak()
-= Equivariant line bundles <characters>
-#lead[For a compatible finite group action and a chosen lift to the line bundle, split the cohomology into invariant classes and the remaining classes. The action multiplies each coordinate by a root of unity.]
+= Tangent bundle and Hodge numbers <hodge>
+#lead[The charges of the coordinates and of the equations determine the tangent bundle. Its exterior powers lead to all Hodge numbers of $S$.]
 
-== A sign change on the ambient fivefold
-With the ambient data on #see(<notebook>), use the involution $x_7 mapsto -x_7$ and leave the other six coordinates fixed. Supply one image per coordinate.
+Let $D_i$ be the classes of the $n$ coordinates, $F_j$ those of the equations and $r$ the number of charges. The Euler sequence and the normal bundle sequence are
+$ 0 arrow.r cal(O)_S^r arrow.r ⨁_i cal(O)_S (D_i) arrow.r T_X|_S arrow.r 0, quad
+  0 arrow.r T_S arrow.r T_X|_S arrow.r ⨁_j cal(O)_S (F_j) arrow.r 0. $
+The second one needs a smooth $S$. The program uses similar sequences for the exterior powers.
 
+== A fourfold
+The file `examples/Fourfold.in` contains a Calabi–Yau fourfold from #arxiv("0912.3524"). Two equations define it in a toric variety of dimension six.
+```excerpt
+subvariety [( 6, 6, 6, 6, 0 ), ( 0, 0, 2, 1, 1 )];
+cohom HodgeDiamond;
 ```
-CohomologyOf["EquivariantLineBundle", P111113,
-  {{},{5,3},{x1,x2,x3,x4,x5,x6,-x7}}, "Verbose6"]
+```run
+./cohomcalg examples/Fourfold.in
+```
+```output
+        1  0  0  0  1
+        0  5  0  1115  0
+        0  0  4524  0  0
+        0  1115  0  5  0
+        1  0  0  0  1
+        Euler characteristic 6768
+```
+The figure shows the same numbers as a diamond. Its row $k$ contains all $h^(p,q)$ with $p+q=k$, and their sum is the Betti number $b_k$.
+
+#hodge-diamond
+$ chi(S) = sum_(k=0)^8 (-1)^k b_k = 1+5+6756+5+1 = 6768 $
+
+#pagebreak()
+= Bundles from monads <monads>
+#lead[A monad describes a bundle by two maps between sums of line bundles. Many bundles in compactifications of the heterotic string are of this kind.]
+
+Consider two maps $alpha$ and $beta$ with $beta alpha = 0$. At each point of $S$, let $alpha$ be injective and $beta$ surjective. They define the bundle $V = ker beta \/ op("im") alpha$ on $S$,
+$ cal(O)_S^r limits(arrow.r.long)^alpha
+  ⨁_k cal(O)_S (N_k) limits(arrow.r.long)^beta
+  ⨁_i cal(O)_S (M_i). $
+The statement `monad` contains the list of the $N_k$, the list of the $M_i$ and the number $r$. For $r=0$ the bundle is the kernel of $beta$. With an empty second list `[]` it is the cokernel of $alpha$.
+
+== A bundle of rank three
+In `examples/WCP111113.in` the bundle has rank $5-1-1=3$ and a trivial determinant.
+```excerpt
+monad [( 1, 0 ), ( 0, 1 ), ( 0, 1 ), ( 0, 1 ), ( 0, 2 )],
+      [( 1, 5 )], 1;
+```
+```run
+./cohomcalg examples/WCP111113.in
+```
+```output
+    dim H^i(S; Monad) = (0, 101, 1, 0)
+
+    dim H^i(S; DualMonad) = (0, 1, 101, 0)
+```
+Here the charges alone fix all dimensions. The program knows that $Lambda^2 V = V^*$ for this bundle.
+
+== Does the bundle exist?
+Not every list of charges belongs to a bundle. Save the geometry without the other statements as `wcp.in` and try $r=2$.
+```input
+vertex x1 | GLSM: (1,3);   vertex x2 | GLSM: (0,1);
+vertex x3 | GLSM: (0,1);   vertex x4 | GLSM: (0,1);
+vertex x5 | GLSM: (0,1);   vertex x6 | GLSM: (1,0);
+vertex x7 | GLSM: (0,1);   srideal [x1*x6, x2*x3*x4*x5*x7];
+```
+```run
+./cohomcalg --in="subvariety [(1,4),(1,4)]; cohom Monad;
+  monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 2;" wcp.in
+```
+```output
+    Monad: There is no bundle for the charges of the monad. The
+    Euler characteristic of its exterior power 2 would be wrong.
+```
+A bundle of rank two with a trivial determinant satisfies $V tilde.equiv V^*$. Serre duality on the Calabi–Yau threefold then gives the Euler characteristic 0, but the charges give $-100$. For each $p$ from the rank of $V$ to the dimension of $S$, the program compares the Euler characteristic of $Lambda^p V^*$ with that of $det V^*$ or zero. All charges pass this test if the rank is at least $dim S$, see #see(<warnings>).
+
+#pagebreak()
+= Read open dimensions <unknowns>
+#lead[An exact sequence determines the dimensions of its groups only up to the ranks of some maps. The program prints what is certain, and a range for the rest.]
+
+== Parameters and ranges
+Ask for the endomorphisms $T_S times.o T_S^*$ of the tangent bundle of the quintic.
+```run
+./cohomcalg --in="cohom EndTangent;" examples/Quintic.in
+```
+```output
+    dim H^i(S; EndTangent) = (a1, a2, a2, a1)
+        1 <= a1 <= 25
+        224 <= a2 <= 498
+```
+The letters `a1` and `a2` stand for unknown dimensions. The same letter means the same number everywhere in one result. Other results use the letters again for different numbers. The actual value lies in the range, but not every number of the range has to occur for some choice of the equations. An entry such as `100+a1` follows from the parameter. If there is no upper bound, the program only prints the lower one.
+
+== Simple bundles
+A bundle is simple if all its global endomorphisms are multiples of the identity. This holds for stable bundles, such as the tangent bundle of the quintic. State this with the word `simple`.
+```run
+./cohomcalg --in="cohom EndTangent simple;" examples/Quintic.in
+```
+```output
+    dim H^i(S; EndTangent) = (1, a1, a1, 1)
+        224 <= a1 <= 474
+```
+The result is only valid if the bundle is simple. The exact sequences cannot confirm it. If they exclude it, the answer is `The bundle is not simple.`
+
+== What to do with a range
+- Compare the range with a condition from geometry or physics. The bounds hold for every smooth $S$ with these charges and for all maps that define the bundle.
+- Ask for the dimensions for general equations with the word `generic` on #see(<generic>).
+
+#pagebreak()
+= Dimensions for general equations <generic>
+#lead[With the word `generic` the program chooses the equations and maps at random and computes the ranks that the exact sequences leave open.]
+
+```run
+./cohomcalg --in="cohom EndTangent generic;" examples/Quintic.in
+```
+```output
+    dim H^i(S; EndTangent) = (1, 224, 224, 1)
+        for general equations, computed with random coefficients
+        modulo two primes
+```
+Here the word `simple` is not needed, because the calculation finds $h^0=1$. If the sequences already fix all dimensions, the result has no such line and holds for all equations. The program then computes no maps and does not test whether the bundle exists.
+
+== What the result means
+General equations are all except those that satisfy certain additional algebraic conditions. For special equations or maps the dimensions can be larger. The next bundle $V$ on the quintic is the kernel of a map $cal(O)_S (1)^5 arrow.r cal(O)_S (5)$. Five polynomials of degree 4 define this map.
+```run
+./cohomcalg --in="monad [(1),(1),(1),(1),(1)], [(5)], 0;
+  cohom Monad; cohom Monad generic;" examples/Quintic.in
+```
+```output
+    dim H^i(S; Monad) = (a1, 100+a1, 0, 0)
+        0 <= a1 <= 25
+
+    dim H^i(S; Monad) = (0, 100, 0, 0)
+        for general equations and maps, computed with random
+        coefficients modulo two primes
+```
+If the five polynomials are the derivatives of the equation $P$ of the quintic, then $sum_i x_i partial_i P = 5 P$ vanishes on $S$. The coordinates $(x_1,...,x_5)$ are a section of $V$, and $h^0 (V) >= 1$ for this special map.
+
+== Conditions and limits
+- For a monad, $r$ has to be zero or the second list empty. Otherwise the pairs of maps with $beta alpha=0$ can form several families.
+- All entries of the maps have to be polynomials in the coordinates. The program keeps the range and prints the reason if there are other maps on $S$.
+- The range also remains if a matrix has more than 50,000 rows or if the calculation needs too much time or memory.
+- The numbers are ranks modulo the primes 2147483647 and 2147483629. An unlucky choice of the coefficients is very improbable but not excluded. The calculation on #see(<maps>) explains this.
+
+#pagebreak()
+= Group actions and characters <characters>
+#lead[A finite abelian group can multiply the coordinates by roots of unity. The program then splits each cohomology group into the parts that belong to the characters of the group.]
+
+The statement `action` contains the order $m$ of a cyclic group and a power for each coordinate, in the order of the `vertex` statements. The generator multiplies $x_i$ by $omega^(w_i)$ with $omega = e^(2 pi i\/m)$. In a result, `character k` stands for the part that the generator multiplies by $omega^k$.
+
+== A free quotient of the quintic
+Let the generator of $ZZ_5$ multiply $x_i$ by $omega^(i-1)$.
+```run
+./cohomcalg --in="action 5 (0,1,2,3,4);
+  equivariantcohom Tangent;" examples/Quintic.in
+```
+```output
+    dim H^i(S; Tangent, character 0) = (0, 21, 1, 0)
+
+    dim H^i(S; Tangent, character 1) = (0, 20, 0, 0)
+```
+The characters 2, 3 and 4 give the same numbers as 1. The action has no fixed points on a general invariant quintic, so that the invariant part belongs to the smooth quotient $S\/ZZ_5$ with $h^(2,1)=21$ and $h^(1,1)=1$.
+
+== Equations with a character
+The equations are invariant unless a second list contains their characters. For example, `action 3 (0,1,2), (1);` belongs to an equation that the generator multiplies by $omega$. On $S$ the results hold for equations with these characters. The lift of the action to $cal(O)(E)$ is the one on the polynomials of degree $E$. The coordinates themselves have the characters $w_i$.
+
+== The ambient fivefold
+Without `subvariety` the bundle lives on $X$. With `wcp.in` from #see(<monads>) and the involution $x_7 mapsto -x_7$, even powers of $x_7$ are invariant, also in a denominator.
+```run
+./cohomcalg --in="action 2 (0,0,0,0,0,0,1);
+  equivariantcohom O(5,3);" wcp.in
+```
+```output
+    dim H^i(S; O(5,3), character 0) = (25, 0, 0, 0, 155, 0)
+
+    dim H^i(S; O(5,3), character 1) = (11, 0, 0, 0, 250, 0)
 ```
 
-#tab((1fr, 1.65fr, 1.15fr, 1fr), ([Group], [Invariant], [Remaining], [Total]),
-  [$H^0$], [25], [11], [36],
-  [$H^4$], [155], [250], [405],
-)
-All other groups vanish. The notebook stores the two parts in that order. The totals agree with the ambient calculation. Even exponents of $x_7$ give the invariant terms, including when the exponent is negative. The notebook rejects actions that permute coordinates. On a complete intersection it assumes that every equation is invariant.
+== Limits
+All characters together can number up to 10,000. Permutations of the coordinates are not available, and neither are actions on a monad bundle.
 
-== A character check with multiplicity two
-On $"dP"_3$ from #see(<delpezzo>), take $D=(-5,-1,-1,-1)$. Multiply $u_2$ and $u_6$ by the same primitive cube root of unity $omega$. This is the action of equation 128 in #arxiv("1010.3717") after translating its coordinate labels. Write the exponent vector as
+#pagebreak()
+= A character check on dP₃ <charactercheck>
+#lead[A denominator can contribute more than one class. This example from the literature tests whether the split into characters counts all of them.]
+
+On $"dP"_3$ take $D=(-5,-1,-1,-1)$ and multiply $u_2$ and $u_6$ by the same primitive cube root of unity $omega$. This is the action of equation 128 in #arxiv("1010.3717") after translating its coordinate labels.
+```run
+./cohomcalg --in="action 3 (0,1,0,0,0,1);
+  equivariantcohom O(-5,-1,-1,-1);" examples/dP3.in
+```
+```output
+    dim H^i(S; O(-5,-1,-1,-1), character 0) = (0, 4, 0)
+
+    dim H^i(S; O(-5,-1,-1,-1), character 1) = (0, 4, 0)
+
+    dim H^i(S; O(-5,-1,-1,-1), character 2) = (0, 4, 0)
+```
+
+== Count by hand
+Write the exponent vector as
 $ p=(-a,-b,-c,a-1,b-1,c-1), quad a,b,c >= 1, quad a+b+c=5. $
-The character is $omega^(p_2+p_6)$. All six terms have negative support `u1*u2*u3`.
+The character is $omega^(p_2+p_6)$. All six terms have the denominator variables $u_1 u_2 u_3$ and the factor two, see #see(<delpezzo>).
 
 #tab((0.9fr, 1.8fr, 0.9fr, 1.15fr), ([Character], [Triples $(a,b,c)$], [Rationoms], [Classes in $H^1$]),
   [$1$], [$(1,3,1)$, $(2,1,2)$], [2], [4],
   [$omega$], [$(1,1,3)$, $(2,2,1)$], [2], [4],
   [$omega^2$], [$(1,2,2)$, $(3,1,1)$], [2], [4],
 )
-
-Each character occurs four times, as in equation 134 of the paper. The invariant part has dimension four and the remaining part eight.
-
-#note("Verify the split.", warn: true)[Fixed in v0.42. Earlier copies of the notebook count a contribution with a factor of two only once and give 2 and 10 here. For actions of order three or more they can also be wrong when the coordinate names are not in alphabetical order. The total still agrees. Use the character table to test your copy.]
+Each character occurs four times, as in equation 134 of the paper.
 
 #pagebreak()
-= Tangent bundles and monads <monads>
-#lead[Use the same ambient data and complete intersection `ci` from #see(<notebook>). The first argument to `CohomologyOf` selects the bundle. The third argument changes with the bundle type.]
+= Check the geometry <geometry>
+#lead[The sequences assume that $S$ is a complete intersection, and the tangent bundle also needs a smooth $S$. The program tests both for general equations with the given charges and prints a warning if they fail.]
 
-== Tangent and cotangent bundles
+== A singular ambient space
+A polynomial of degree 8 on $PP^4_(1,1,2,2,2)$ defines a Calabi–Yau threefold. It meets the singular points $x_1=x_2=0$ in a curve. Save this as `octic.in`.
+```input
+vertex x1 | GLSM: (1);   vertex x2 | GLSM: (1);
+vertex x3 | GLSM: (2);   vertex x4 | GLSM: (2);
+vertex x5 | GLSM: (2);   srideal [x1*x2*x3*x4*x5];
+subvariety [(8)];
+cohom Tangent;
 ```
-CohomologyOf["TangentBundle", P111113, ci, "Calabi-Yau"]
-CohomologyOf["Lambda0CotangentBundle", P111113, ci, "Calabi-Yau"]
+```run
+./cohomcalg octic.in
 ```
-The examples in the original manual give $(0,86,2,0)$ for $T_S$ and $(1,0,0,1)$ for $Lambda^0 T_S^* = cal(O)_S$. Use `"Lambda1CotangentBundle"` and `"Lambda2CotangentBundle"` for the first two positive powers. Pass `"EndTangentBundle"` to study $op("End")(T_S)$, which the notebook expects to have one section. Use an empty list in place of `ci` for the ambient variety.
-
-With `"Calabi-Yau"` or `"Stable"` the first and the last group vanish. For the bundles above this needs a trivial canonical class and $h^i (cal(O)_S)=0$ for $0<i<dim S$. Otherwise the notebook ignores the string. The default is `"Unknown"`.
-
-== A monad and its dual
-Write a monad on $S$ with maps $alpha$ and $beta$ whose composition vanishes,
-$ 0 arrow.r cal(O)_S^r limits(arrow.r.long)^alpha
-  ⨁_k cal(O)_S (N_k) limits(arrow.r.long)^beta
-  ⨁_i cal(O)_S (M_i) arrow.r 0. $
-The bundle in the middle is $V = ker beta \/ op("im") alpha$ when the maps have the required ranks. Supply the two lists of charges and the number $r$ of trivial summands.
-
+```output
+WARNING: The ambient space is singular at x1=x2=0, and S contains
+such points. The results are those of the singular space without
+a resolution.
 ```
-charges = {{1,0},{0,1},{0,1},{0,1},{0,2}};
-constraints = {{1,5}};
-data = {ci,charges,constraints,1};
-CohomologyOf["Lambda1DualMonadBundle", P111113, data,
-             "Unknown", "Verbose1"]
+```output
+    dim H^i(S; Tangent) = (0, 83, 1, 0)
 ```
-The result is $(0,1,101+a,a)$. Here `"Stable"` states that $V$ is stable and gives $a=0$. The notebook does not test if the bundle exists, see #see(<verbose>).
+Resolve the singularities by a new coordinate $x_6$, and the program finds $(0,86,2,0)$.
+```input
+vertex x1 | GLSM: (0,1);   vertex x2 | GLSM: (0,1);
+vertex x3 | GLSM: (1,0);   vertex x4 | GLSM: (1,0);
+vertex x5 | GLSM: (1,0);   vertex x6 | GLSM: (1,-2);
+srideal [x1*x2, x3*x4*x5*x6];
+subvariety [(4,0)];
+cohom Tangent;
+```
+```output
+    dim H^i(S; Tangent) = (0, 86, 2, 0)
+```
 
-#tab((1.45fr, 1.65fr), ([Type in the v0.3 notebook], [Bundle or calculation]),
-  [`"MonadBundle"`], [Middle cohomology $V$],
-  [`"Lambda1DualMonadBundle"`], [Dual bundle $V^*$],
-  [`"Lambda2DualMonadBundle"`], [Exterior square $Lambda^2 V^*$],
-  [`"EndMonadBundle"`], [Endomorphisms of $V$],
-  [`"ExactMonadBundle"`], [Kernel of $beta$ with $r=0$],
-  [`"Lambda2ExactMonadBundle"`], [Exterior square of this kernel],
+#pagebreak()
+= Warnings and assumptions <warnings>
+#lead[Warnings go to standard error. Read them before you use the numbers.]
+
+#tab((1.25fr, 2.2fr), ([The warning says that], [Consequence]),
+  [$S$ is empty], [General equations have no common solution. All dimensions vanish.],
+  [$S$ is not a complete intersection], [Its dimension is too large. There is an error in place of a result.],
+  [$S$ is singular], [Line bundles are still correct. The tangent bundle, its powers and endomorphisms and the Hodge numbers are not.],
+  [the ambient space is singular], [$S$ contains singular points of $X$. The results belong to the singular space.],
+  [the charges of the other coordinates only generate a sublattice], [The results belong to an orbifold with a group that fixes a divisor.],
+  [the check is not complete], [The fan or the polynomials are too large, all charges together only generate a sublattice, or the ideal does not belong to a complete simplicial fan.],
 )
-#caption[For the exact case pass `{ci,charges,constraints}`. The historical manual used different names for exterior powers.]
-#pagebreak()
-= A fourfold and its Hodge diamond <hodge>
-#lead[The following complete intersection from #arxiv("0912.3524") recovers the fourfold example of the original manual. Two equations in a six-dimensional toric variety define the fourfold.]
 
-```
-fourfold = {
-  {v1,v2,v3,v4,v5,v6,v1s,v7,v8,v9,v10},
-  {{v3,v9},{v5,v9},{v7,v10},{v1,v2,v3},{v4,v1s,v8},
-   {v4,v7,v8},{v4,v8,v9},{v5,v6,v1s},{v5,v6,v10},{v1,v2,v6,v1s}},
-  {{3,3,3,3,0},{2,2,2,2,0},{1,0,0,0,0},{0,0,1,0,0},
-   {0,0,0,1,0},{0,1,0,0,0},{0,1,1,0,0},{0,0,1,0,1},
-   {0,0,1,0,0},{0,-1,-1,1,-1},{0,0,0,0,1}}
-};
-equations = {{6,6,6,6,0},{0,0,2,1,1}};
-CohomologyOf["HodgeDiamond", fourfold, equations, "Calabi-Yau"]
-```
+== How the test works
+$X$ splits into the orbits of a torus, one for each cone of the fan. On each orbit, a general equation is a general polynomial with the monomials that do not vanish there. The program decides from the exponents of these monomials whether such polynomials have a common solution and whether their derivatives are independent at all solutions. This uses random numbers modulo a large prime, so that an error is very improbable. By Bertini's theorem, only orbits in the base locus of an equation or in the singular set of $X$ need a closer look.
 
-== Read the rows
-On row $k$, the entries are $h^(p,q)$ with $p+q=k$. Their sum is the Betti number $b_k$. The historical example gives the diamond below. The middle row alone contributes 6,756 to the Euler characteristic.
-
-#hodge-diamond
-$ chi(S) = sum_(k=0)^8 (-1)^k b_k = 1+5+6756+5+1 = 6768. $
-
-#note[Consistency check.][Hodge symmetry exchanges $p$ and $q$. Duality on a smooth compact fourfold pairs $(p,q)$ with $(4-p,4-q)$. If a parameter survives, apply these relations and inspect the underlying exact sequences before assigning it a value.]
+== What remains your task
+- The test is about general equations. Special equations of the same degrees can define a singular $S$.
+- The charges have to describe a complete simplicial fan as on #see(<formula>).
+- The maps of a monad need the full rank at each point of $S$. The program only compares Euler characteristics, see #see(<monads>). This test finds nothing if the rank of $V$ is at least $dim S$. For example, there is no nonzero map $cal(O)_S (2)^4 arrow.r cal(O)_S (1)$ on the quintic, but the program prints $(55,0,0,0)$ for `[(2),(2),(2),(2)], [(1)], 0`. With `generic` it tests more if the sequences leave dimensions open, see #see(<maps>).
+- The word `simple` is your own statement.
+- If the sequences have no solution at all, one of the assumptions fails. The program prints this in place of a result.
 
 #pagebreak()
-= Inspect the long exact sequences <verbose>
-#lead[The notebook can display the sequences behind a result. This is especially helpful for endomorphism bundles, where the ranks of individual maps often matter.]
+= Results for other programs <bundleoutput>
+#lead[With `--integrated` the results for bundles follow those for the `ambientcohom` requests in the same list.]
 
-== Choose a diagnostic level
-Pass a quoted string after the required arguments. These settings belong to Mathematica and are separate from the native `--verboseN` options.
+```run
+./cohomcalg --integrated examples/Quintic.in
+```
+```output
+{True,{{0,0,0,0,0},{}},{{15,0,0,0,0},{{0,1*1}}},
+{"O(2)",{15,0,0,0},{}},{"Tangent",{0,101,1,0},{}},
+{"HodgeDiamond",{{1,0,0,1},{0,1,101,0},{0,101,1,0},{1,0,0,1}},{}}}
+```
+Each `cohom` request gives a list of the name, the dimensions and the ranges of the parameters. The Hodge diamond is a list of rows. For `equivariantcohom` the name contains the character, such as `"Tangent, character 1"`.
+```run
+./cohomcalg --integrated examples/WCP111113.in
+```
+```output
+{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}}}
+```
+A range contains the parameter, the smallest and the largest value. The largest value can be `Infinity`. After a calculation with `generic` a fourth entry contains the note from the usual output. If a single request fails, the others are still there, and the list contains the reason in place of the dimensions.
+```
+{"Monad",{False,"There is no bundle for the charges ..."}}
+```
+Errors in the input still produce the single reply on #see(<output>).
 
-#tab((1fr,2.4fr), ([Setting], [What to examine]),
-  [`"Verbose-1"`], [Return the result with minimal printed output.],
-  [`"Verbose0"`], [Print the result and timing. This is the default.],
-  [`"Verbose1"`], [Long exact sequences from the Euler sequence.],
-  [`"Verbose2"`], [The same sequences with additional headings.],
-  [`"Verbose3"`], [Long exact sequences from the Koszul resolution.],
-  [`"Verbose4"`], [Both Euler and Koszul sequences.],
-  [`"Verbose5"`], [Both sets with additional detail.],
-  [`"Verbose6"`], [Representatives and their transformation for an equivariant calculation.],
+== The former Mathematica notebook <notebook>
+Thorsten Rahn wrote the cohomCalg Koszul extension for Mathematica in 2010 and 2011. It introduced the calculation with exact sequences that the program now contains. The notebook is kept as `old/cohomCalg Koszul extension v0.3.nb` in the source tree. It needs Mathematica and is no longer developed. The manual of v0.42 on #link(repo + "/releases")[GitHub Releases] documents it. These statements replace its bundle types.
+#tab((1.35fr, 1.8fr), ([Type in the notebook], [Statement]),
+  [`"LineBundle"`], [`cohom O(2,8);`],
+  [`"Lambda2CotangentBundle"`], [`cohom Lambda2Cotangent;`],
+  [`"Lambda2DualMonadBundle"`], [`cohom Lambda2DualMonad;`],
+  [`"ExactMonadBundle"`], [`cohom Monad;` for a `monad` with $r=0$],
+  [`"EquivariantLineBundle"`], [`action` and `equivariantcohom O(5,3);`],
 )
-The default display mode is `"NbInterface"`. Add `"Terminal"` for a text interface. The v0.3 source also has levels 8–10 for inspecting critical endomorphism sequences. Use the ordinary settings above for the first pass.
-
-```
-CohomologyOf["EndTangentBundle", P111113, ci, "Verbose4"]
-CohomologyOf["EndMonadBundle", P111113, data, "Verbose5"]
-```
-
-== Interpret unresolved parameters
-An exact fragment $0 arrow.r A arrow.r B arrow.r C arrow.r E arrow.r 0$ with middle map $f colon B arrow.r C$ determines
-$ dim A = dim B - op("rank") f, quad dim E = dim C - op("rank") f. $
-Even if $dim B$ and $dim C$ are known, the rank of $f$ can remain undetermined. The ambiguity may depend on the chosen defining sections or bundle maps.
-
-The monad on #see(<monads>) illustrates this with $(0,1,101+a,a)$. The index is 100 for every $a$. Exactness and nonnegative dimensions give constraints, while an explicit map or an independent argument may be needed to fix $a$. Here $a=h^3(V^*)=h^0(V)$ vanishes because $V=Lambda^2 V^*$ for rank three and trivial determinant, and $h^0(Lambda^2 V^*)=0$. This is distinct from the native secondary multiplicities on #see(<solver>), whose boundary ranks are computed.
-
-#note("Does the bundle exist?", warn: true)[The original manual uses this monad with $r=2$ and finds $(0,2,102+a,a)$. A bundle $V$ of rank two with trivial determinant satisfies $V=V^*$, and duality on the Calabi–Yau threefold then gives index 0 instead of 100. Hence there is no such bundle. The notebook does not detect this.]

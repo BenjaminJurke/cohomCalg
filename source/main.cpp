@@ -231,6 +231,10 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("prior options, e.g. from '--verbose4 --verbose1' only the later one will");
     CONSOLE_MSG_OUT("have any effect.");
     CONSOLE_MSG_OUT("");
+    CONSOLE_MSG_OUT("The input consists of the statements vertex, srideal and ambientcohom and");
+    CONSOLE_MSG_OUT("the optional monomialfile. For bundles on complete intersections there are");
+    CONSOLE_MSG_OUT("also subvariety, monad, action, cohom and equivariantcohom.");
+    CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("The program automatically tries to add the file extension '.in' to the");
     CONSOLE_MSG_OUT("InputFileName. See the package manual for further information.");
 }

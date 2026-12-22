@@ -1,0 +1,46 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%    Example input file for cohomCalg
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file contains the geometry data of a resolution of the weighted
+% projective space WCP^5 with coordinate weights 1,1,1,1,1,3 and of a
+% Calabi-Yau threefold in this space with a monad bundle
+%
+
+% The vertices and GLSM charges:
+    vertex x1 | GLSM:  ( 1,  3 );
+    vertex x2 | GLSM:  ( 0,  1 );
+    vertex x3 | GLSM:  ( 0,  1 );
+    vertex x4 | GLSM:  ( 0,  1 );
+    vertex x5 | GLSM:  ( 0,  1 );
+    vertex x6 | GLSM:  ( 1,  0 );
+    vertex x7 | GLSM:  ( 0,  1 );
+
+% The Stanley-Reisner ideal:
+    srideal [x1*x6,  x2*x3*x4*x5*x7];
+
+% Computation time for this example is quasi-instantaneous,
+% so turn off intermediate files:
+    monomialfile off;
+
+% S is the common zero locus of two polynomials with the charges (1,4):
+    subvariety [( 1, 4 ), ( 1, 4 )];
+
+% The bundle V of rank 3 is ker(b) / im(a) for the maps
+%
+%        a                                    b
+%    O -----> O(1,0) + 3 O(0,1) + O(0,2) -----> O(1,5)
+%
+% The last number counts the copies of O on the left:
+    monad [( 1, 0 ), ( 0, 1 ), ( 0, 1 ), ( 0, 1 ), ( 0, 2 )], [( 1, 5 )], 1;
+
+% A line bundle on S, the tangent bundle of S, V and its dual:
+    cohom O( 2, 8 );
+    cohom Tangent;
+    cohom Monad;
+    cohom DualMonad;
+
+% The exact sequences only give ranges for these dimensions:
+    cohom EndMonad;

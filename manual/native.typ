@@ -23,14 +23,14 @@ The projective plane has three coordinates, each of charge 1. Its one forbidden 
 )
 
 == Add a request without editing the file
-```
+```run
 ./cohomcalg --in="ambientcohom O(2);" examples/CP2.in
 ```
 The new result comes last. Its six global sections are the six quadratic monomials in three variables. The final vector is $(6,0,0)$. Quote the whole argument so that the shell passes the parentheses and the final semicolon to the program.
 
 #lattice
 
-#note[Scope.][The executable computes on the ambient toric variety. For a hypersurface, a complete intersection or a vector bundle, see the Koszul extension on #see(<notebook>). On singular spaces check that a class defines a line bundle as explained on #see(<cartier>).]
+#note[Scope.][This part of the manual is about line bundles on the toric variety itself. For a hypersurface, a complete intersection or a vector bundle, continue with #see(<bundles>). On singular spaces check that a class defines a line bundle as explained on #see(<cartier>).]
 
 #pagebreak()
 = Write a complete input file <firstfile>
@@ -38,7 +38,7 @@ The new result comes last. Its six global sections are the six quadratic monomia
 
 Save the following as `surface.in`. Each `vertex` gives the name of a homogeneous coordinate and one column of the charge matrix. Each product in the Stanley–Reisner ideal names coordinates that may not vanish simultaneously.
 
-```
+```input
 % Four coordinates, two independent charges
 vertex u1 | GLSM: (1,0);
 vertex u2 | GLSM: (1,0);
@@ -52,7 +52,7 @@ ambientcohom O(-2,0);
 ambientcohom O(-3,-2);
 ```
 
-```
+```run
 ./cohomcalg --checkserre surface.in
 ```
 
@@ -93,14 +93,14 @@ Declare the coordinates first. Supply exactly one `srideal` statement. List each
 ambientcohom O(-2,0);
 monomialfile "surface.monoms";
 ```
-Write an uppercase letter `O` and $r$ signed integer charges for each divisor. Include at least one request. The optional `monomialfile` statement takes a quoted path or the word `off`. Use it at most once. An existing file with other contents is left unchanged. See #see(<cache>) for reuse across requests.
+Write an uppercase letter `O` and $r$ signed integer charges for each divisor. Include at least one request. The statements for subvarieties and bundles are on #see(<statements>). The optional `monomialfile` statement takes a quoted path or the word `off`. Use it at most once. An existing file with other contents is left unchanged. See #see(<cache>) for reuse across requests.
 
 == Limits in the native parser
 #tab((1.2fr, 1.9fr), ([Quantity], [Allowed values]),
   [Coordinates and SR generators], [At most 63 of each],
   [Charges per coordinate], [From 1 to $n-1$ for $n$ coordinates],
   [Each charge or twist component], [From $-1,048,576$ to $+1,048,576$ inclusive],
-  [Requests and file length], [Up to 1,024 requests and fewer than 10,000 lines],
+  [Requests and file length], [Up to 1,024 `ambientcohom` requests and fewer than 10,000 lines],
 )
 #caption[The parser checks syntax and sizes. It assumes that the charges are independent and describe the specified fan. It cannot certify completeness, smoothness or the Cartier property.]
 
@@ -123,7 +123,7 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--mathematica`], [Print additional assignments for the historical script.],
   [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
-  [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
+  [`--maxcohoms=N`], [Set a limit for `ambientcohom` requests from 1 to 1,024. Versions before v0.41 reject values above 64.],
   [`--threads=N`], [Compute up to N requests at the same time, from 1 to 256. The default is 1.],
 )
 #caption[These values are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]
@@ -149,7 +149,7 @@ For the geometry and single request on #see(<blowups>), the complete response is
 ```
 {True,{{0,1,1,0},{{1,1*a*b*c*g},{2,1*a*b*c*g}}}}
 ```
-+ The first item, `True`, indicates success. Each remaining item is one request, in input order. For a batch, read one item per request.
++ The first item, `True`, indicates success. Each remaining item is one request, in input order. For a batch, read one item per request. Results for bundles follow at the end, see #see(<bundleoutput>).
 + The first list inside a request is the vector of final dimensions. Here $h^1=h^2=1$.
 + Its second list contains pairs of the form `{degree,factor*support}`. The product records each denominator variable once. The empty support appears as `1`. The same product may occur in multiple degrees. Keep both records.
 

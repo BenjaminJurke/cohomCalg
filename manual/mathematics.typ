@@ -37,7 +37,7 @@ Use this relation to compare the two ends of the vector. The example on #see(<hi
 
 Here is the geometry of `examples/dP3.in` with a single request from the original algorithm paper. Save it as `three.in` or append just the last statement to the distributed file.
 
-```
+```input
 vertex u1 | GLSM: (1,0,0,1);
 vertex u2 | GLSM: (1,0,1,0);
 vertex u3 | GLSM: (1,1,0,0);
@@ -55,13 +55,13 @@ The first three columns sum to $(3,1,1,1)$. Their reciprocal product $1/(u_1 u_2
 A function constant on each of the three components has three free values. Quotienting by the common constant leaves two. Equivalently, the augmented boundary sends all three vertices to the same generator, so its kernel has dimension two. Thus $m_1 = 2$.
 
 == Read the native calculation
-```
+```run
 ./cohomcalg --nomonomfile --integrated three.in
 ```
-```
+```output
 {True,{{0,2,0},{{1,2*u1*u2*u3}}}}
 ```
-The support contributes in just one degree. Change the first charge to $-5$ and the same support now has six rationoms. The factor stays at two and $h^1$ grows to twelve. The six representatives appear on #see(<characters>).
+The support contributes in just one degree. Change the first charge to $-5$ and the same support now has six rationoms. The factor stays at two and $h^1$ grows to twelve. The six representatives appear on #see(<charactercheck>).
 
 #note[Coordinate conventions.][The labels $u_4$ and $u_6$ in the distributed file are exchanged relative to Table II of #arxiv("1003.5217"). Transfer the charges, SR ideal and any coordinate action together.]
 
@@ -81,7 +81,7 @@ The divisor is $-D_a-D_b-D_c-D_g$. On $U={a,b,c,g}$, the forbidden subsets are $
 #blowups
 
 For the left complex, $1/(a b c g)$ gives $m_1=1$ and $m_2=1$. Run the command below to obtain $(0,1,1,0)$. The compact response is decoded on #see(<output>).
-```
+```run
 ./cohomcalg --integrated --checkserre blowups.in
 ```
 
@@ -205,6 +205,52 @@ By default the first run writes `su8.in.monoms`. The next run can reuse its mult
 - The file lists all combinations of independent parts. It is not written if there are more than 100,000 and the calculation takes fewer steps, because reading would take longer.
 
 #note[What to expect on SU(8).][There are 4,472 supports with nonzero multiplicities. Of these, 152 have complete cancellation in the alternating sum and 16 have partial cancellation. For the trivial bundle only the empty support contributes a point.]
+
+#pagebreak()
+= Solve the exact sequences <sequences>
+#lead[For a bundle on a subvariety $S$, the program replaces everything by line bundles on $X$. The long exact sequences then relate the dimensions by linear equations and inequalities.]
+
+== Why numbers stay open
+An exact sequence $0 arrow.r A arrow.r B arrow.r C arrow.r E arrow.r 0$ with the middle map $f colon B arrow.r C$ gives
+$ dim A = dim B - op("rank") f, quad dim E = dim C - op("rank") f. $
+Even if $dim B$ and $dim C$ are known, the rank of $f$ can remain open. It can depend on the equations of $S$ and on the maps that define the bundle.
+
+== One system for all sequences
+The Koszul resolution and those of exterior powers have more than three terms. The program splits them into short exact sequences and introduces an unknown for each cohomology group of the new sheaves. The long exact sequence of $0 arrow.r A arrow.r B arrow.r C arrow.r 0$ contains the dimensions
+$ d_1 = h^0 (A), quad d_2 = h^0 (B), quad d_3 = h^0 (C), quad d_4 = h^1 (A), quad ... $
+Exactness means that the maps have the ranks $d_k - d_(k-1) + d_(k-2) - ...$. None of them is negative, and the last one is zero. This last equation relates the Euler characteristics.
+
+The program solves the equations of all sequences together, with exact fractions. Linear programming then finds the smallest and the largest value of each dimension that is still open.
+
+== Additional relations
+- Serre duality on $S$, $h^i (S,W) = h^(d-i) (S, W^* times.o K_S)$ for $d = dim S$ and $K_S = (K_X + sum_j F_j)|_S$. The dual bundle has different sequences, which often fix the remaining numbers.
+- $Lambda^k V = Lambda^(n-k) V^* times.o det V$ for a bundle $V$ of rank $n$.
+- The Hodge symmetries $h^(p,q)=h^(q,p)=h^(d-p,d-q)$ of a smooth $S$.
+- $h^i (V times.o V^*) >= h^i (cal(O)_S)$, because the multiples of the identity are a direct summand.
+
+== The tangent bundle of the quintic
+The Euler sequence gives $h^0 (T_X|_S) = 5 dot 5 - 1 = 24$ and $h^1 (T_X|_S) = 0$. The normal bundle $cal(O)_S (5)$ has $126-1=125$ sections. Hence $h^1 (T_S) = 125 - 24 + h^0 (T_S)$, and the sequences alone do not fix $h^0 (T_S)$. The Hodge symmetry $h^0 (T_S) = h^(2,0) = h^(0,2) = h^2 (cal(O)_S) = 0$ does, so that $h^1 (T_S)=101$.
+
+#pagebreak()
+= Compute maps for general equations <maps>
+#lead[Exact sequences only know dimensions. With the word `generic` the program works with the maps themselves and chooses random coefficients for the equations.]
+
+== A complex of line bundles
+The program replaces a bundle on $S$ by a complex of sums of line bundles on $X$ with the same cohomology. The equations $f_j$ are the maps in the Koszul resolution of $cal(O)_S$. The Euler sequence contains the coordinates $x_i$, and the normal bundle sequence the derivatives $partial_i f_j$. For a monad the entries of $alpha$ or $beta$ are random polynomials as well. Duals, exterior powers and tensor products of these complexes describe the other bundles.
+
+== Laurent monomials as a basis
+The cohomology of a line bundle on $X$ has a basis of Laurent monomials, each with the classes of $Delta_U$ from #see(<formula>). A polynomial maps each monomial to a sum of monomials. If a coordinate disappears from the denominator, the class is restricted to a smaller $Delta_U$. Let $partial$ be the differential of the complex of line bundles on cochains. Between the classes on $X$ it becomes
+$ delta = pi partial iota - pi partial h partial iota + pi partial h partial h partial iota - ... $
+Here $iota$ chooses a cocycle for each class, $pi$ takes the class of a cocycle and $h$ inverts the coboundary of $Delta_U$ where this is possible. The first term maps between groups of the same degree on $X$. Each $h$ lowers this degree by one, so that the sum is finite. This is the homological perturbation lemma. With $C^i$ for the sum of all groups on $X$ that contribute to degree $i$,
+$ h^i (S,W) = dim C^i - op("rank") delta_i - op("rank") delta_(i-1). $
+
+== Ranks modulo two primes
+The program finds the ranks by elimination modulo 2147483647 and 2147483629. For general coefficients, each rank has its largest possible value. A random choice modulo a prime can only lead to a smaller one, and this is very improbable. Several tests would notice most errors.
+- Both primes have to give the same dimensions.
+- The lower half of the dimensions comes from the bundle and the upper half from its Serre dual. If $dim S$ is odd, the Euler characteristic tests them. Otherwise it gives the middle dimension.
+- The result has to satisfy the linear system on #see(<sequences>).
+
+The program also tests whether $S$ is smooth and the bundle exists. This is clear if the monomials of each random polynomial have no common zero and the rank of a monad bundle is at least $dim S$. Otherwise the program computes the exterior power $Lambda^(n+1) V^*$ for the rank $n$ of $V$, which has to vanish. If this takes too long, a note says that it was not tested.
 
 #pagebreak()
 = Troubleshoot a calculation <limits>

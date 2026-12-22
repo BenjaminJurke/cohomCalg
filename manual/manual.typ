@@ -10,7 +10,7 @@
 
 #text(size: 22pt)[Line bundle cohomology on toric varieties]
 #v(4pt)
-#text(size: 15pt, fill: slate)[The command line program and the Koszul extension]
+#text(size: 15pt, fill: slate)[Including complete intersections and vector bundles]
 
 #v(1fr)
 #figure(fan, numbering: none, outlined: false,
@@ -26,11 +26,11 @@
 
 #part("User guide")
 #heading(outlined: false, bookmarked: true)[Contents] <contents>
-Start with a working input file or read the mathematics behind its output. The command line program works independently of the optional Mathematica notebook.
+Start with a working input file or read the mathematics behind its output. All results come from the command line program.
 
 #navigation()
 
 #include "native.typ"
-#include "mathematics.typ"
 #include "koszul.typ"
+#include "mathematics.typ"
 #include "reference.typ"
