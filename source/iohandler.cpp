@@ -1020,6 +1020,19 @@ bool CMonomialFile::WriteMonomialsFile(const CInternalData &id, string strFileNa
     /* This private/internal function writes the data from a CMonomialsList class as well as
        some basic information of the current geometry (taken from CInternalData) to a file. */
 
+    // The input can name any file. Only replace an empty file or another monomial file, which
+    // may be incomplete or have a different version.
+    ifstream existing(strFileName.c_str(), ios_base::in | ios_base::binary);
+    string start(Header.length(), 0);
+    existing.read(&start[0], start.length());
+    start.resize((size_t) existing.gcount());
+    existing.close();
+    if (Header.compare(0, start.length(), start) != 0)
+    {
+        ERR_OUT("The existing file '" << strFileName << "' is not a monomial file and is left unchanged.");
+        return false;
+    }
+
     // Open the file, if it already exists discard contents
     ofstream ofs(strFileName.c_str(), ios_base::out | ios_base::trunc | ios_base::binary);
     if (!ofs.is_open())

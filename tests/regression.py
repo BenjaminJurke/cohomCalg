@@ -62,6 +62,36 @@ class CohomologyTests(unittest.TestCase):
         self.assertIn("ResultingCohomologies = {{0,1,1,0}}",
                       self.compute(source, "--mathematica").stdout)
 
+    def test_monomial_file_keeps_other_files(self):
+        vertices = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(1);\n"
+        target = self.input.with_name("notes.txt")
+        source = vertices + 'monomialfile "notes.txt";\n'
+        expected = "{True,{{2,0},{{0,1*1}}}}"
+        # The contents of these files do not start like a monomial file.
+        for contents in (b"x", b"Some notes\n" * 20):
+            with self.subTest(contents=contents[:10]):
+                target.write_bytes(contents)
+                result = self.compute(source, "--integrated")
+                self.assertEqual(result.stdout, expected)
+                self.assertIn("'notes.txt' is not a monomial file and is left unchanged.", result.stderr)
+                self.assertEqual(target.read_bytes(), contents)
+        # The input file itself is another possible target.
+        source = vertices + 'monomialfile "case.in";\n'
+        self.assertEqual(self.compute(source, "--integrated").stdout, expected)
+        self.assertEqual(self.input.read_text(), source)
+
+        # New and empty files are written. An incomplete monomial file is replaced.
+        source = vertices + 'monomialfile "notes.txt";\n'
+        target.unlink()
+        self.compute(source)
+        saved = target.read_bytes()
+        for contents in (b"", saved[:5], saved[:-5]):
+            with self.subTest(length=len(contents)):
+                target.write_bytes(contents)
+                self.assertEqual(self.compute(source, "--integrated").stdout, expected)
+                self.assertEqual(target.read_bytes(), saved)
+        self.assertIn("Using monomial file", self.compute(source).stderr)
+
     def test_unequal_factors(self):
         result = self.compute((HERE / "unequal.in").read_text(), "--integrated")
         self.assertEqual(result.stdout.strip(),
