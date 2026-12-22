@@ -139,7 +139,8 @@ unsigned long long int eliminable_vars(Matrix *Eqs, unsigned start,
 
   /* do not accept 0 = 0 equalities */
   for (i = 0; i < Eqs->NbRows; i++) {
-    assert(!Vector_IsZero(Eqs->p[i], Eqs->NbColumns));
+    if (Vector_IsZero(Eqs->p[i], Eqs->NbColumns))
+      return 0;
   }
 
   Square_Mat = Matrix_Alloc(Eqs->NbRows, Eqs->NbRows);

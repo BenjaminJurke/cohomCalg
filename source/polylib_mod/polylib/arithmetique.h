@@ -785,4 +785,39 @@ extern void throw_exception(int /*what*/, const char * /*function*/,
                             const char * /*file*/, int /*line*/);
 extern void free_exception_stack(void);
 
+/* Check sums and differences of 64-bit integers like products. They could wrap
+ * around before any product overflows.
+ */
+#if defined(LINEAR_VALUE_IS_LONGLONG) || defined(LINEAR_VALUE_IS_LONG)
+#define VALUE_SUMS_ARE_CHECKED
+static inline Value value_checked_sum(Value v, Value w) {
+  if (w > 0 ? v > VALUE_MAX - w : v < VALUE_MIN - w)
+    THROW(overflow_error);
+  return v + w;
+}
+static inline Value value_checked_difference(Value v, Value w) {
+  if (w > 0 ? v < VALUE_MIN + w : v > VALUE_MAX + w)
+    THROW(overflow_error);
+  return v - w;
+}
+#undef value_plus
+#undef value_minus
+#undef value_addto
+#undef value_add_int
+#undef value_addmul
+#undef value_increment
+#undef value_subtract
+#undef value_sub_int
+#undef value_decrement
+#define value_plus(v, w) value_checked_sum((v), (w))
+#define value_minus(v, w) value_checked_difference((v), (w))
+#define value_addto(ref, v, w) ((ref) = value_plus((v), (w)))
+#define value_add_int(ref, v, i) ((ref) = value_plus((v), (Value)(i)))
+#define value_addmul(ref, v, w) ((ref) = value_plus((ref), value_mult((v), (w))))
+#define value_increment(ref, v) ((ref) = value_plus((v), VALUE_ONE))
+#define value_subtract(ref, v, w) ((ref) = value_minus((v), (w)))
+#define value_sub_int(ref, v, i) ((ref) = value_minus((v), (Value)(i)))
+#define value_decrement(ref, v) ((ref) = value_minus((v), VALUE_ONE))
+#endif
+
 #endif /* arithmetique_header_included */

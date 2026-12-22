@@ -23,10 +23,13 @@ headers and the configuration template from `include/polylib` under
   matrix dump that corrupts `--integrated` output. `Enumerate_NoParameters`
   passes an overflow on to the caller instead of failing an assertion.
 - `compress_parms.c` and `matrix_permutations.c` handle missing permutations
-  and release temporary matrices and permutations on success and failure.
+  and release temporary matrices and permutations on success and failure. An
+  equation `0 = 0` is such a failure instead of a failed assertion.
 - `polyhedron.c` avoids passing a null buffer to `memset` for an empty
   saturation matrix and pointer arithmetic on the null rows of an empty ray
-  matrix.
+  matrix or without equalities.
+- `polylib/arithmetique.h` also checks sums and differences of 64-bit integers
+  for overflow. Upstream only checks products.
 - `polylib/polylib.h` selects the same 64-bit configuration as upstream's
   `configure.ac` at compile time. The header in the release archive assumes
   a 64-bit `long`. Windows needs the `long long` configuration.

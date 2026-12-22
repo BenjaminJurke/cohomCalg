@@ -3252,6 +3252,10 @@ static void SimplifyEqualities(Polyhedron *Pol1, Polyhedron *Pol2,
   Dimension = Pol1->Dimension + 2; /* Homogeneous Dimension + Status */
   NbEle2 = NbEqn2 * Dimension;
 
+  /* There is nothing to filter. The matrix can be empty in this case and has
+     no elements to point to. */
+  if (NbEqn1 == 0)
+    return;
   Mat = Matrix_Alloc(NbEqn, Dimension);
   if (!Mat) {
     errormsg1("SimplifyEqualities", "outofmem", "out of memory space");
