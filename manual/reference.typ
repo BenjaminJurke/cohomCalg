@@ -54,15 +54,14 @@ Run `make clean` before changing compilers or build flags.
   [v0.33 · Dec 2026], [Signed boundaries recover all surviving degrees. Counts above 32 bits are preserved. Updated PolyLib and standalone release builds.],
   [v0.40 · Dec 2026], [Sparse union tables, induced homology and projection with integer lifting. The v0.33 cache format remains usable.],
   [v0.41 · Dec 2026], [Syntax errors replace two aborts on malformed input. An `srideal` list requires its closing bracket and `*` between names. `--maxcohoms` accepts values up to 1,024.],
-  [v0.42 · Dec 2026], [Integers beyond 64 bits are rejected everywhere. PolyLib overflow is an error. `monomialfile` keeps unrelated files. New builds for RISC-V and macOS.],
+  [v0.42 · Dec 2026], [Much faster for large fans, products, batches and degrees. Parallel requests. Integers beyond 64 bits and PolyLib overflow are errors. `monomialfile` keeps unrelated files. Fixes in the Koszul notebook. Builds for RISC-V and macOS.],
 )
 
 == What has been checked
-The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. The following independent checks were also carried out for the v0.40 revision `c8469a6`.
+The source regression suite examines cancellation, duality, intermediate files, wide counts, limits and failure cases. The following independent checks were also carried out.
 
-- Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
-- Direct enumeration of integer exponents agreed on 33 requests. A separate set of 10,318 comparisons used projective spaces, products, weighted examples and del Pezzo surfaces.
-- Temporary builds exercised the generator complex and the PolyLib counting path separately. Both passed the native regression suite.
+- *v0.40, revision `c8469a6`.* Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
+- *v0.42.* A separate Python program computed the homology and counted the exponents of 300,507 requests on random products, blowups, bundles, weighted and other geometries. None was wrong. Of those with extreme numbers, 207 ended with an error and 28 took too long. Both complexes and v0.41 gave the same factors on random blowups.
 
 #note[Interpreting these checks.][The totals count supports separately for each input. A support with no matching exponent contributes nothing to a given twist. These numbers measure the test coverage. They cannot establish an error rate for older studies or rule out overflow on other inputs.]
 

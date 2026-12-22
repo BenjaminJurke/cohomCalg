@@ -27,15 +27,19 @@ The macOS builds use only system libraries. They are not signed by a registered 
 
 To verify a download, save [SHA256SUMS](https://github.com/BenjaminJurke/cohomCalg/releases/latest/download/SHA256SUMS) alongside the archive. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`. On macOS, compare the output of `shasum -a 256` for the archive with its entry in `SHA256SUMS`. In PowerShell, compare the output of `Get-FileHash .\cohomcalg-windows-x64.zip -Algorithm SHA256` with the corresponding entry in `SHA256SUMS`.
 
-# How v0.40 speeds up the calculation
+# How the solver works
 
-The [SU(8) example](bin/P31SU8.in) has 39 Stanley–Reisner generators. Earlier versions visited all 549,755,813,888 subsets. The native solver now uses the algorithm developed for the WebAssembly version of cohomCalg.
+The [SU(8) example](bin/P31SU8.in) has 39 Stanley–Reisner generators and 549,755,813,888 subsets of them. Versions before v0.40 visited all of these subsets. Version 0.40 adopted the algorithm developed for the WebAssembly version of cohomCalg. Version 0.42 extends it to larger fans, products and degrees.
 
-1. **Group selections by union and size.** When a new generator arrives, each entry contributes its count to one new selection size and union. For SU(8), 369,065 additions fill 57,234 entries across 7,468 distinct supports.
-2. **Compute every multiplicity.** For a negative support, the [secondary cohomology code](source/secondarycohom.cpp) restricts the fan to those vertices. Its reduced homology in degree `i-1` gives the multiplicity in degree `i`. The alternating sum from the union table checks the result. For fans with many faces, the solver can use the equivalent generator complex from v0.33.
-3. **Count the monomials.** The [lattice counter](source/lattice.cpp) eliminates variables with unit coefficients once per divisor. It projects inequalities and counts integer solutions as it restores the variables. The last coordinate contributes a whole interval at a time. PolyLib handles cases that exceed the counter's arithmetic or work limits.
+1. **Split the ideal.** Generators that share no coordinates belong to independent parts, for instance the factors of a product. Each part is calculated on its own, and the Künneth formula combines the results only where a request needs them. The product of four dP₃ surfaces has 1,336,336 supports with nonzero multiplicities. The solver stores 34 for each factor.
+2. **Tabulate the unions.** Each new generator is joined to every union of the previous ones. For SU(8), 45,760 steps give 3,734 and 2 supports in two parts, which combine to 7,468. The table keeps the alternating number of subsets with the same union.
+3. **Compute every multiplicity.** For a negative support, the [secondary cohomology code](source/secondarycohom.cpp) restricts the fan to those vertices. Its reduced homology in degree `i-1` gives the multiplicity in degree `i`. The alternating sum from the table checks the result. The solver uses the equivalent generator complex from v0.33 for every support where it is smaller.
+4. **Skip empty supports.** If a support admits no monomial of the requested degree, the [lattice counter](source/lattice.cpp) finds out which of its signs are responsible. Every other support with the same signs in these places is skipped. For the trivial bundle on the SU(8) fan, the solver looks at 38 of 4,472 supports.
+5. **Count the monomials.** The counter solves the charge equations over the integers once per divisor. It projects inequalities and counts integer solutions as it restores the variables. The last two coordinates have a closed formula, and repeated partial counts are looked up. PolyLib handles cases that exceed the counter's arithmetic or size limits.
 
-To time the full calculation in an extracted Linux release, run `./cohomcalg --nomonomfile --showtime examples/P31SU8.in`. The expected dimensions are `(1, 0, 0, 0, 0, 0)`. Use `--verbose1` to see the union counts or `--verbose2` for the breakdown by lattice counter. Existing v0.33 `.monoms` files remain compatible.
+On an x64 workstation, 300 requests on the SU(8) fan took 8.3 seconds with v0.41 and 0.08 seconds with v0.42. For large batches, `--threads=N` computes up to `N` requests at the same time. The default is one.
+
+To time the full calculation in an extracted Linux release, run `./cohomcalg --nomonomfile --showtime examples/P31SU8.in`. The expected dimensions are `(1, 0, 0, 0, 0, 0)`. Use `--verbose1` to see the numbers for each part or `--verbose2` for the supports counted by each method. Existing `.monoms` files from v0.33 and later remain compatible.
 
 The SU(8) fan also illustrates the v0.33 correction. Of its 4,472 supports with nonzero multiplicities, 168 contribute in two degrees. Append these two line bundle requests to `P31SU8.in` to see equal and unequal multiplicities in the [regression suite](tests/regression.py).
 
@@ -50,7 +54,7 @@ The program accepts divisor classes without checking the Cartier condition. On t
 
 The algorithm for the computation of sheaf cohomologies for line bundles on toric varieties presented in [arXiv:1003.5217 [hep-th]](http://arxiv.org/abs/1003.5217) *"Cohomology of Line Bundles: A Computational Algorithm"* has been implemented in a convenient and high-performance C/C++ application called **cohomCalg**. The optional **cohomCalg Koszul** extension serves as a Mathematica 7 frontend and allows for the easy computation of hypersurface and complete intersection cohomologies, following the material presented in [arXiv:1010.3717 [hep-th]](http://arxiv.org/abs/1010.3717).
 
-About three months after the initial conjecture's preprint release, a proof of the algorithm was presented in [arXiv:1006.2392 [hep-th]](http://arxiv.org/abs/1006.2392), which also clarifies much of the underlying mathematical structures. At the same time an independant proof was developed in [arXiv:1006.0780 [math.AG]](http://arxiv.org/abs/1006.0780) - published in fact a few days earlier - which utilized alternative methods. 
+About three months after the initial conjecture's preprint release, a proof of the algorithm was presented in [arXiv:1006.2392 [hep-th]](http://arxiv.org/abs/1006.2392), which also clarifies much of the underlying mathematical structures. At the same time an independent proof was developed in [arXiv:1006.0780 [math.AG]](http://arxiv.org/abs/1006.0780) - published in fact a few days earlier - which utilized alternative methods. 
 
 The [full background story](https://benjaminjurke.com/academia-and-research/cohomcalg/) can be found here along with some simple examples.
 
@@ -98,7 +102,16 @@ Pull requests, pushes to `master` and manual runs build and test all six targets
 
 # Changelog
 
-* **v0.42** (December 2026) Fixed the Linux release builds silently reducing integers beyond 64 bits, so that `O(18446744073709551617)` computed `O(1)`. Such integers and unterminated strings are now syntax errors on every platform. A `monomialfile` statement no longer overwrites a file that is not a monomial file. Arithmetic overflow in PolyLib ends with an error message instead of aborting. With `--integrated`, invalid options and missing input files also produce a `{False,...}` reply. The `--maxverts`, `--maxsrgens` and `--maxcohoms` options reject values such as `12.5`. Syntax errors in commands of several lines show the line with the error. Added standalone builds for Linux on RISC-V and for macOS on Apple silicon and Intel.
+* **v0.42** (December 2026)
+  * Large fans, products, batches and degrees are much faster. The solver splits the Stanley–Reisner ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula. Results of a batch no longer store data of supports that do not contribute.
+  * The new option `--threads=N` computes up to `N` requests at the same time. Timings now show the elapsed time instead of the processor time.
+  * Fixed the Linux release builds silently reducing integers beyond 64 bits, so that `O(18446744073709551617)` computed `O(1)`. Such integers and unterminated strings are now syntax errors on every platform.
+  * A `monomialfile` statement no longer overwrites a file that is not a monomial file. A file whose entries do not fit the independent parts of the ideal is recomputed. No file is written for more than 100,000 combinations of independent parts if the calculation takes fewer steps, because reading the file would take longer.
+  * Skewed bases of the GLSM charges and charges without a coefficient of ±1 rarely lead to overflow now. An ideal that does not belong to a complete fan gives a clear error.
+  * Counts beyond 64 bits in PolyLib could be returned modulo 2^64 without a message. Arithmetic overflow in PolyLib now ends with an error message instead of aborting, and so does running out of memory in the solver itself. With `--integrated`, invalid options and missing input files also produce a `{False,...}` reply.
+  * The `--maxverts`, `--maxsrgens` and `--maxcohoms` options reject values such as `12.5`. Syntax errors in commands of several lines show the line with the error. `--help` returns the exit code 0.
+  * The [Mathematica Koszul extension](bin/cohomCalg%20Koszul%20extension%20v0.3.nb) gives correct results for equivariant line bundles, for several monad bundles and for line bundles that it confused with earlier results. Requests with four options or with `"Terminal"` now return their result. An invalid geometry, complete intersection or number of line bundle charges stops the calculation, and other error replies of the program are shown.
+  * Added standalone builds for Linux on RISC-V and for macOS on Apple silicon and Intel. The Visual Studio project supports current versions. The tests also run with sanitizers.
 * **v0.41** (December 2026) Fixed two aborts on malformed input, which is now reported as a syntax error: an unknown command at the start of the input, and input ending inside an `srideal` list. Fixed the syntax error excerpt reading past the end of the input. The `srideal` list now requires a closing bracket and `*` between coordinate names. Fixed `--maxcohoms` rejecting values above 64 instead of 1,024, and the duplicate coordinate error not showing the name. Added the illustrated Typst manual to the release files.
 * **v0.40** (December 2026) Replaced exhaustive subset traversal with sparse union counts, added induced fan homology and accelerated integer point counting. Preserved v0.33 cache and output formats.
 * **v0.33** (December 15, 2026) Fixed missing cohomology groups when contributions from the same denominator cancel in the alternating sum. Fixed truncation of counts above 32 bits, including on Windows x64. Updated PolyLib to 6.01 with an upstream pivot selection fix. Added standalone Linux x64, Linux ARM64 and Windows x64 builds.
@@ -116,7 +129,7 @@ Pull requests, pushes to `master` and manual runs build and test all six targets
 
 # Known bugs & Shortcomings
 
-The native program accepts up to 63 coordinates and 63 Stanley–Reisner generators. The number of distinct unions can still grow exponentially. If you see `Counting of the rationals erroneous - is your input geometry valid?`, check the input geometry and the independence of the GLSM charges. The computation uses fixed-width 64-bit integers, so very large charges, counts or intermediate values can exceed its range and end the calculation with an error.
+The native program accepts up to 63 coordinates and 63 Stanley–Reisner generators. The number of distinct unions can still grow exponentially within one independent part of the ideal. If the program asks `is your input geometry valid?`, check that the ideal belongs to a complete fan and that the GLSM charges are independent. The computation uses fixed-width 64-bit integers, so very large charges, counts or intermediate values can exceed its range and end the calculation with an error.
 
 
 # License & Proper Citation

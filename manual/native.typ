@@ -124,15 +124,16 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
   [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
+  [`--threads=N`], [Compute up to N requests at the same time, from 1 to 256. The default is 1.],
 )
-#caption[Limits are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]
+#caption[These values are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]
 
 == Diagnostic levels
 The last of `--hideinput` and the `--verbose` settings wins. Higher levels include lower ones. For a fresh trace, add `--nomonomfile`.
 
 #tab((1.05fr, 2.75fr), ([Option], [Additional output]),
-  [`--verbose1`], [Union statistics on a fresh run, factors and rationom counts.],
-  [`--verbose2`], [Full factor list and numbers of supports counted by each method.],
+  [`--verbose1`], [Statistics for each part of the ideal on a fresh run, factors and rationom counts.],
+  [`--verbose2`], [Full factor list and numbers of supports counted by each method or skipped.],
   [`--verbose3`], [Secondary sequences left after the single-degree cases.],
   [`--verbose4`], [All secondary sequences before that simplification.],
   [`--verbose5`], [Same listings as level 4.],

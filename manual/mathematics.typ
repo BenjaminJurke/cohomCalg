@@ -151,39 +151,45 @@ The first request adds a class in each of $H^1$ and $H^2$ from `s1*s4*s7*s8*v1`.
 
 #part("Inside the solver")
 = Compute the multiplicities <solver>
-#lead[For 39 generators there are $2^39$ possible selections. Many of them cover the same coordinates with the same number of generators. Since v0.40 the native solver counts these selections together.]
+#lead[For 39 generators there are $2^39$ possible selections. Many of them cover the same coordinates, and many ideals split into smaller ones. The solver never visits individual selections.]
 
-== Group selections by union and size
-Coordinates are sorted by name and assigned distinct bits of a 64-bit mask. A bitwise inclusive OR computes the union of two supports. Let $T_k (U)$ count the ways to choose $k$ generators whose union is exactly $U$. Start with $T_0(emptyset)=1$. For each generator $G$, keep the existing counts and update
-$ T_k (U union G) arrow.l T_k (U union G) + T_(k-1)(U). $
-Visit sizes in descending order so that no selection can use $G$ twice. A pair $(U,k)$ with positive count is an occupied bin. Its secondary degree is $|U|-k$.
+== Split the ideal into independent parts
+Two generators belong to the same part if they share a coordinate, directly or through a chain of other generators. The complex $Delta$ is the join of the complexes of these parts. A support is a union $U_1 union U_2$ of one support from each part, and by the Künneth formula
+$ m_i (U_1 union U_2) = sum_(j+k=i) m_j (U_1) m_k (U_2). $
+This covers products and projective bundles over them. The solver only stores the lists of the parts.
 
-#tab((1.03fr, 1.57fr, 1fr, 1fr, 0.9fr), ([Geometry], [Selections], [Additions], [Bins], [Unions]),
-  [dP₃], [512], [229], [96], [46],
-  [Four blowups], [16,384], [1,852], [458], [163],
-  [SU(7)], [536,870,912], [86,247], [19,572], [3,412],
-  [SU(8)], [549,755,813,888], [369,065], [57,234], [7,468],
+== Tabulate the unions of generators
+Coordinates are sorted by name and assigned distinct bits of a 64-bit mask. A bitwise inclusive OR computes the union of two supports. Let $T_k (U)$ count the ways to choose $k$ generators whose union is exactly $U$. They have secondary degree $|U|-k$. The table holds the alternating sums $e(U)=sum_k (-1)^k T_k (U)$ and starts with $e(emptyset)=1$. For each generator $G$, set $e(U)=0$ if $G subset.eq U$, because the selections with and without $G$ cancel. Then update from all other unions
+$ e(U union G) arrow.l e(U union G) - e(U). $
+
+#tab((1.03fr, 1.57fr, 1fr, 1fr, 1.2fr), ([Geometry], [Selections], [Steps], [Unions], [With classes]),
+  [dP₃], [512], [115], [46], [34],
+  [Four blowups], [16,384], [681], [163], [98],
+  [SU(7)], [536,870,912], [13,680], [3,412], [1,840],
+  [SU(8)], [549,755,813,888], [45,760], [7,468], [4,472],
 )
-#caption[Use `--nomonomfile --verbose1` to see these statistics. Additions measure the table update alone. For disjoint generators even the number of unions grows exponentially.]
+#caption[Use `--nomonomfile --verbose1` to see these statistics. The ideals for SU(7) and SU(8) have two parts, whose unions multiply. Within one part, the number of unions can grow exponentially.]
 
 == Recover every surviving degree
-A support with a single occupied degree has no adjacent boundary maps. Its count immediately gives the multiplicity. For the other supports the solver tries to enumerate the fan, including the empty face, with a budget of 4,096 faces.
+For each union $U$ the solver uses the smaller one of two equivalent complexes.
 
-- *Induced complex.* Restrict the faces to $U$. Quotient by the closed star of a vertex in $U$. This star is contractible, so the smaller relative complex preserves reduced homology. The solver favors vertices with large stars.
-- *Generator complex.* When the face budget is exceeded, a Lyubeznik resolution provides a smaller selection of generator covers. This route can handle a large simplex with very few forbidden sets.
+- *Induced complex.* List up to 65,536 faces of the fan and restrict them to $U$. Quotient by the closed star of a vertex in $U$. This star is contractible, so the smaller relative complex preserves reduced homology.
+- *Generator complex.* A Lyubeznik resolution provides a selection of generator covers. Up to 16 generators or more than 65,536 faces always lead to this complex.
 
-Both routes use signed boundaries. In each degree, subtract the incoming and outgoing ranks from the chain dimension. Modular ranks give lower bounds over $QQ$. A matching upper bound or enough primes to bound all larger minors certifies the answer. The solver then checks the alternating sum against the union table.
+Both routes use signed boundaries. In each degree, subtract the incoming and outgoing ranks from the chain dimension. Modular ranks give lower bounds over $QQ$. A matching upper bound or enough primes to bound all larger minors certifies the answer. The solver then checks the alternating sum against $e(U)$.
 
 #pagebreak()
 = Count exponents and reuse work <cache>
-#lead[Once the support table is known, each divisor requires its own lattice counts. The same count multiplies every secondary factor for a given support.]
+#lead[Once the supports are known, each divisor requires its own lattice counts. The same count multiplies every secondary factor for a given support.]
 
 == Count integer points
-First eliminate variables from $Q p=D$ using pivots of $+1$ or $-1$. These substitutions preserve integrality. The solver retains any remaining equations as opposing inequalities. It then imposes the sign of each original exponent. For integer $p_j$, a negative sign means $p_j <= -1$.
+First shorten the rows of $Q$ against each other and solve $Q p=D$ using pivots of $+1$ or $-1$. If there is none, steps of the Euclidean algorithm on the variables create one. These substitutions preserve integrality. The solver then imposes the sign of each original exponent. For integer $p_j$, a negative sign means $p_j <= -1$.
 
-Fourier–Motzkin projection eliminates variables one at a time. Lifting restores them in reverse order, checking that a partial point admits an integer continuation. For example, $2x+3y=1$ has nonnegative real solutions but no nonnegative integer solution. The last interval contributes its length in lattice points in one step.
+Fourier–Motzkin projection eliminates variables one at a time. Lifting restores them in reverse order, checking that a partial point admits an integer continuation. For example, $2x+3y=1$ has nonnegative real solutions but no nonnegative integer solution. The last two variables contribute the lattice points of a polygon through sums of $floor((a x+b)\/m)$, which the Euclidean algorithm evaluates. Equal partial problems are counted once. If a count takes many steps, the solver also tries a sequence that begins with the longest variables, and the variables without the Euclidean steps.
 
-If the native method encounters large coefficients, many inequalities or a costly enumeration, it can hand the support to the bundled PolyLib 6.01. Here the divisor has already been fixed. The library counts integer points with no free parameters. Run `--verbose2` to see how many supports each method handled.
+A contradiction between the inequalities comes from the signs of a few exponents. No support with the same signs in these places has a solution, whatever its other signs are. The solver collects these reasons and skips all supports they apply to. For the zero divisor on the SU(8) fan it examines 38 of 4,472 supports.
+
+For large coefficients or many inequalities, the solver hands the support to the bundled PolyLib 6.01. Run `--verbose2` to see how many supports each method handled.
 
 == Cache the part that depends on the fan
 Copy `examples/P31SU8.in` to `su8.in` in the release directory. Then run
@@ -196,7 +202,7 @@ By default the first run writes `su8.in.monoms`. The next run can reuse its mult
 
 - Format 10002 records the dimension, counts of coordinates and generators, ordered generator masks and the support factors in each degree. It omits charges and divisors. Reordering the SR generators can cause a cache miss.
 - Files from v0.33 to v0.41 are compatible with v0.42. Files from v0.32 are rejected and recomputed. Other nonempty files are never overwritten. Use `--nomonomfile` for an independent fresh run.
-- In a batch the program retains results for all twists, including per-support counts. Split a large scan into smaller batches to limit memory use.
+- The file lists all combinations of independent parts. It is not written if there are more than 100,000 and the calculation takes fewer steps, because reading would take longer.
 
 #note[What to expect on SU(8).][There are 4,472 supports with nonzero multiplicities. Of these, 152 have complete cancellation in the alternating sum and 16 have partial cancellation. For the trivial bundle only the empty support contributes a point.]
 
@@ -214,13 +220,13 @@ Check the order of the charge entries against each `vertex`, including the signs
 Use the zero divisor as a first check on a complete toric variety. It should give one section and zero higher cohomology. For another independent check, compare $h^0$ of a positive twist with a direct count of homogeneous polynomials of that degree in the Cox ring. A successful duality check alone cannot detect every error.
 
 == Large numbers or failed counting
-The dimension accumulator checks the unsigned 64-bit limit before adding a weighted count. Intermediate arithmetic also has finite range. A failure during rational function counting can indicate an unbounded problem, inconsistent geometry or arithmetic overflow.
+The dimension accumulator checks the unsigned 64-bit limit before adding a weighted count. Intermediate arithmetic also has finite range. Infinitely many rational functions indicate that the ideal does not belong to a complete fan.
 
-#note("A small answer can still overflow.", warn: true)[On $(PP^1)^5$ take two columns $e_j$ for each factor and forbid the pair. Replace each of the first four rows by $Q_j + 100000 Q_(j+1)$ simultaneously. The transformation has determinant one, yet its inverse contains $10^20$. With the trivial divisor, the program stops with an overflow error from PolyLib instead of returning $(1,0,0,0,0,0)$. Versions before v0.42 abort.]
+#note("A small answer can still overflow.", warn: true)[Take eight coordinates $a,…,h$ with $a b$ forbidden and the charge rows $a+b+2^20 (c-f)$, $488619 d-c$, $688773 e-d$, $e$, $488619 g-f$, $688773 h-g$ and $h$. For the class $(2,-169634,-93848,2600,-169634,-93848,2600)$, all exponents but $a$ and $b$ are fixed, and $c=f$ reaches $8.75 dot 10^14$. The answer is $(3,0)$, but the program stops with an overflow error from PolyLib. Versions before v0.42 abort.]
 
-Use a simpler integral basis when possible. For a unimodular matrix $A$, replace both $Q$ by $A Q$ and $D$ by $A D$. The exponent solutions are unchanged. Dividing a charge by an arbitrary integer can change the grading.
+For a unimodular matrix $A$, the charges $A Q$ and the class $A D$ describe the same exponents. Since v0.42 the solver looks for a short basis itself, so that a large $A$ rarely does any harm. Dividing a charge by an arbitrary integer can change the grading.
 
 == Slow runs and large files
-Compare the two times reported by `--showtime`. If computing the support table dominates, reuse a cache for subsequent twists. If counting dominates, inspect the projection and PolyLib totals with `--verbose2`. Avoid the full sequence listing on large inputs.
+Compare the two times reported by `--showtime`. If computing the support table dominates, reuse a cache for subsequent twists. If counting dominates in a batch, set `--threads` to the number of processor cores you want to use. Under a limit on the address space such as `ulimit -v`, each thread also needs room for its stack. Degrees in the thousands take longer in dimension four and above. Inspect the projection and PolyLib totals with `--verbose2`. Avoid the full sequence listing on large inputs.
 
 #caption[For a reproducible report, include the smallest complete input, exact command, platform, program version, exit status, stdout and stderr. Contact details are on #see(<cite>).]
