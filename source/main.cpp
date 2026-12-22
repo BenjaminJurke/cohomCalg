@@ -18,6 +18,8 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include "main.h"
 #include "secondarycohom.h"
@@ -195,6 +197,21 @@ int    CCmdLineArguments::iMaxSRgens = -1;
 bool   CCmdLineArguments::bMaxCohoms = false;
 int    CCmdLineArguments::iMaxCohoms = -1;
 
+// Reads the value of a limit option. The entire value has to be a decimal number in the range.
+static bool ParseLimit(const string &strValue, const char *pOption, int iMin, int iMax, int &iLimit)
+{
+    // Digits alone make strtol consume the entire value. It returns LONG_MAX on overflow.
+    const bool bNumber = !strValue.empty() && (strValue.find_first_not_of("0123456789") == string::npos);
+    const long iValue = bNumber ? strtol(strValue.c_str(), NULL, 10) : -1;
+    if ((iValue < iMin) || (iValue > iMax))
+    {
+        ERR_OUT("Invalid value '" << strValue << "' in " << pOption << " option, must be " << iMin << ".." << iMax);
+        return false;
+    }
+    iLimit = (int) iValue;
+    return true;
+}
+
 void CCmdLineArguments::Clear()
 {
     strCommand.clear();
@@ -203,6 +220,7 @@ void CCmdLineArguments::Clear()
     bShowTiming = false;
     bCheckSerre = false;
     bUseMonomFile = true;
+    bIntegratedRun = false;
     strAppendInput.clear();
     bMathematicaOutput = false;
     strMonomialFileName.clear();
@@ -270,6 +288,13 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
         return false;
     }
 
+    // An integrated run also has to reply to invalid arguments in front of this option
+    for (int i=1; i<argc; i++)
+    {
+        if (strcmp(argv[i], "--integrated") == 0)
+            bIntegratedRun = true;
+    }
+
     // The last argument is expected to be a filename, other than than order is irrelevant
     bool bCheckForFilename = true;
     bool bFileRequired = true;
@@ -282,7 +307,7 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
 			/* The verbose levels refer to the level of console output, with a higher number
 			   representing more output. Anything below -5 basically means "shut up", i.e. 
 			   virtually all output is turned off. */
-			if (strCurArg.compare("--integrated") == 0)  { bIntegratedRun = true; continue; }
+			if (strCurArg.compare("--integrated") == 0)  continue; // already handled above
             if (strCurArg.compare("--hideinput") == 0)   { iVerboseLevel = -1; continue; }
             if (strCurArg.compare("--verbose1") == 0)    { iVerboseLevel =  1; continue; }
             if (strCurArg.compare("--verbose2") == 0)    { iVerboseLevel =  2; continue; }
@@ -296,30 +321,21 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
             if (strCurArg.compare("--noreduction") == 0) continue; // retained for older callers
             if (strCurArg.compare("--nomonomfile") == 0) { bUseMonomFile = false; continue; }
             if (strCurArg.compare("--mathematica") == 0) { bMathematicaOutput = true; continue; }
-			if (strCurArg.compare(0, 11, "--maxverts=") == 0) { // Read 
-				string tmp = argv[i];
-				tmp.erase(0, 11);
-				int maxverts = atoi(tmp.c_str());
-				if ((maxverts < 2) || (maxverts > HARD_MAX_VERTICES)) { ERR_OUT("Invalid value '" << maxverts << "' in --maxverts option, must be 2.." << HARD_MAX_VERTICES); return false; }
-				bMaxVertices = true; iMaxVertices = maxverts; 
-				continue; 
-			}
-			if (strCurArg.compare(0, 12, "--maxsrgens=") == 0) { // Read 
-				string tmp = argv[i];
-				tmp.erase(0, 12);
-				int maxsrgens = atoi(tmp.c_str());
-				if ((maxsrgens < 1) || (maxsrgens > HARD_MAX_SRGENS)) { ERR_OUT("Invalid value '" << maxsrgens << "' in --maxsrgens option, must be 1.." << HARD_MAX_SRGENS); return false; }
-				bMaxSRgens = true; iMaxSRgens = maxsrgens; 
-				continue; 
-			}
-			if (strCurArg.compare(0, 12, "--maxcohoms=") == 0) { // Read 
-				string tmp = argv[i];
-				tmp.erase(0, 12);
-				int maxcohoms = atoi(tmp.c_str());
-				if ((maxcohoms < 1) || (maxcohoms > HARD_MAX_COHOMS)) { ERR_OUT("Invalid value '" << maxcohoms << "' in --maxcohoms option, must be 1.." << HARD_MAX_COHOMS); return false; }
-				bMaxCohoms = true; iMaxCohoms = maxcohoms; 
-				continue; 
-			}
+            if (strCurArg.compare(0, 11, "--maxverts=") == 0) {
+                if (!ParseLimit(strCurArg.substr(11), "--maxverts", 2, HARD_MAX_VERTICES, iMaxVertices)) return false;
+                bMaxVertices = true;
+                continue;
+            }
+            if (strCurArg.compare(0, 12, "--maxsrgens=") == 0) {
+                if (!ParseLimit(strCurArg.substr(12), "--maxsrgens", 1, HARD_MAX_SRGENS, iMaxSRgens)) return false;
+                bMaxSRgens = true;
+                continue;
+            }
+            if (strCurArg.compare(0, 12, "--maxcohoms=") == 0) {
+                if (!ParseLimit(strCurArg.substr(12), "--maxcohoms", 1, HARD_MAX_COHOMS, iMaxCohoms)) return false;
+                bMaxCohoms = true;
+                continue;
+            }
             if (strCurArg.compare(0, 5, "--in=") == 0) { // Read in input to append
                 strAppendInput = argv[i];
                 strAppendInput.erase(0, 5);
@@ -426,7 +442,7 @@ typedef struct
     if (!CCmdLineArguments::ParseCmdLineArguments(argc, argv))
     {
         CONSOLE_MSG_OUT("");
-		if (CCmdLineArguments::GetVerboseLevel() < -5)
+		if (CCmdLineArguments::GetIntegratedRun())
 			MSG_OUT_NOENDL("{False,\"Invalid command line parameters\"}");
         return 1;
     }

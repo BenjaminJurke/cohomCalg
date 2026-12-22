@@ -313,10 +313,36 @@ ambientcohom O(0,0,0);
         result = self.invoke(source, "--nomonomfile", "--maxcohoms=1")
         self.assertEqual(result.returncode, 1)
         self.assertIn("Maximum allowed number of 1 requested cohomologies exceeded.", result.stderr)
-        for limit in (0, 1025):
-            result = self.invoke(source, "--nomonomfile", f"--maxcohoms={limit}")
-            self.assertEqual(result.returncode, 1)
-            self.assertIn(f"Invalid value '{limit}' in --maxcohoms option, must be 1..1024", result.stderr)
+
+    def test_limit_values(self):
+        source = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(0);\n"
+        for name, low, high in (("verts", 2, 64), ("srgens", 1, 63), ("cohoms", 1, 1024)):
+            for limit in (low, high):
+                self.compute(source, "--nomonomfile", f"--max{name}={limit}")
+            # A prefix of most of these values or its lowest 32 bits would be a valid limit.
+            for limit in (low - 1, high + 1, f"{low}.5", f"{low}x", f"{low} ", f" {low}", f"-{low}", "", "x",
+                          2**32 + low, 2**64 + low, 10**30):
+                with self.subTest(option=name, value=limit):
+                    result = self.invoke(source, "--nomonomfile", f"--max{name}={limit}")
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"Invalid value '{limit}' in --max{name} option, must be {low}..{high}",
+                                  result.stderr)
+
+    def test_integrated_reply_to_invalid_options(self):
+        # The Koszul extension reads the reply without checking the exit code.
+        source = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\nsrideal [a*b];\nambientcohom O(0);\n"
+        for options in (["--integrated", "--unknown"], ["--unknown", "--integrated"],
+                        ["--integrated", "--verbose3", "--maxcohoms=0"], ["--integrated", "missing"]):
+            with self.subTest(options=options):
+                result = self.invoke(source, *options)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, '{False,"Invalid command line parameters"}')
+        self.input.unlink()
+        result = subprocess.run([str(EXE), "--integrated", self.input.name],
+                                cwd=self.input.parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Could not open file 'case.in'", result.stderr)
+        self.assertEqual(result.stdout, '{False,"Invalid command line parameters"}')
 
 
 if __name__ == "__main__":
