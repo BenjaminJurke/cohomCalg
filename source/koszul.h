@@ -66,6 +66,7 @@ class CKoszul
     std::vector<Charges> equations;
     size_t dimX, dimS;
     Monad monad;
+    std::vector<Charges> minusN, minusM;   // the charges of the dual line bundles
     bool isTangent;
     size_t rank;                           // of V
     Charges determinant;                   // of V
@@ -76,7 +77,7 @@ class CKoszul
     CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withAction);
 
     Charges Combine(const Charges &a, const Charges &b, int sign) const { return id.CombineCharges(a, b, sign); }
-    Twists  Power(const std::vector<Charges> &bundles, size_t k, bool symmetric) const;
+    Twists  Power(const std::vector<Charges> &bundles, size_t k, bool symmetric, size_t limit = SIZE_MAX) const;
     static uint64_t SymmetricRank(uint64_t r, uint64_t k);
 
     Cohomology Unknown(size_t dimension);

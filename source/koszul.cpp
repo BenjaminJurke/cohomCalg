@@ -27,7 +27,7 @@ uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
 }
 
 // The exterior or symmetric power of a sum of line bundles
-CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool symmetric) const
+CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool symmetric, size_t limit) const
 {
     vector<Twists> powers(k + 1);
     powers[0][Charges(canonical.size(), 0)] = 1;
@@ -42,6 +42,7 @@ CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool sy
                 if (entry.second > uint64_t(INT64_MAX) - number) throw overflow_error("too many line bundles");
                 number += entry.second;
             }
+            if (powers[j+1].size() > limit) throw overflow_error("too many line bundles");
         }
     return powers[k];
 }
@@ -67,7 +68,10 @@ CKoszul::CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withA
     else
         monad = Monad{id.GetMonadCharges(), id.GetMonadConstraints(), id.GetMonadTrivial()};
     rank = monad.N.size() - monad.M.size() - monad.r;
-    determinant.assign(canonical.size(), 0);
+    const Charges zero(canonical.size(), 0);
+    for (const auto &charges : monad.N) minusN.push_back(Combine(zero, charges, -1));
+    for (const auto &charges : monad.M) minusM.push_back(Combine(zero, charges, -1));
+    determinant = zero;
     for (const auto &charges : monad.N) determinant = Combine(determinant, charges, 1);
     for (const auto &charges : monad.M) determinant = Combine(determinant, charges, -1);
 }
@@ -176,10 +180,6 @@ const Cohomology &CKoszul::Get(Kind kind, const Charges &twist, size_t power)
 
 Cohomology CKoszul::Compute(Kind kind, const Charges &twist, size_t power)
 {
-    vector<Charges> minusN, minusM;
-    const Charges zero(twist.size(), 0);
-    for (const auto &charges : monad.N) minusN.push_back(Combine(zero, charges, -1));
-    for (const auto &charges : monad.M) minusM.push_back(Combine(zero, charges, -1));
     switch (kind)
     {
         case LINE:
@@ -287,15 +287,19 @@ vector<Cohomology> CKoszul::HodgeNumbers(size_t rows, const Charges &character)
 
 // In K-theory, L^p V* is the sum of (-1)^j L^i N* x S^j (M* + O^r) for i+j = p.
 // For the rank n of a bundle, it is the determinant for p = n and vanishes
-// for p > n. Not every list of charges passes this test.
+// for p > n. Not every list of charges passes this test. With many different
+// charges, the test would take much longer than the results that it is for.
+// It throws overflow_error then.
 void CKoszul::CheckMonad()
 {
+    const size_t maxLineBundles = 100000, maxSteps = 1000000;
+    size_t steps = 0;
     const Charges zero(canonical.size(), 0);
-    vector<Charges> minusN, others(monad.r, zero);
-    for (const auto &charges : monad.N) minusN.push_back(Combine(zero, charges, -1));
-    for (const auto &charges : monad.M) others.push_back(Combine(zero, charges, -1));
+    vector<Charges> others(monad.r, zero);
+    others.insert(others.end(), minusM.begin(), minusM.end());
     const auto euler = [&](const Charges &charges)
     {
+        if (++steps > maxSteps || known.size() > maxLineBundles) throw overflow_error("too many line bundles");
         LinearForm sum;
         const Cohomology value = Get(LINE, charges);
         for (size_t i = 0; i <= dimS; ++i) sum.Add(value[i], i % 2 ? -1 : 1);
@@ -306,7 +310,7 @@ void CKoszul::CheckMonad()
         LinearForm sum;
         for (size_t j = 0; j <= p; ++j)
         {
-            const Twists first = Power(minusN, p - j, false), second = Power(others, j, true);
+            const Twists first = Power(minusN, p - j, false, maxLineBundles), second = Power(others, j, true, maxLineBundles);
             for (const auto &a : first)
                 for (const auto &b : second)
                     sum.Add(euler(Combine(a.first, b.first, 1)),
@@ -597,13 +601,22 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
             CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, "");
         });
     }
+    bool canCheckMonad = false;
     if (hasMonad)
+    {
         collect([&]()
         {
             CKoszul koszul(id, ambients[0], false, false);
             for (const auto &map : koszul.Maps()) koszul.HasOtherSections(map);
-            koszul.CheckMonad();
         });
+        Ambient test;
+        collect([&]()
+        {
+            CKoszul(id, test, false, false).CheckMonad();
+            ambients[0].needed.insert(test.needed.begin(), test.needed.end());
+            canCheckMonad = true;
+        });
+    }
     for (bool withAction : {false, true})
         for (const auto &equation : CKoszul(id, ambients[withAction], true, withAction).equations)
             if (used[withAction]) ambients[withAction].needed.insert(equation);
@@ -653,7 +666,10 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         {
             CKoszul koszul(id, ambients[0], false, false);
             mapsChecked = koszul.CheckMaps(*geometries[0]);
-            koszul.CheckMonad();
+            if (canCheckMonad)
+                koszul.CheckMonad();
+            else
+                WARN_OUT("The program did not check the exterior powers of the monad, because this needs too many line bundles.");
         }
     }
     catch (const domain_error &e)

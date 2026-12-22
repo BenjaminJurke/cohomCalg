@@ -1141,6 +1141,16 @@ ambientcohom O(0,0,0);
             ["False", "Arithmetic overflow: the numbers for a line bundle on the ambient space are too large."],
             ["35"] + ["0"] * 34, ["35"] + ["0"] * 34])
 
+    def test_monad_with_many_different_charges(self):
+        # The test of the exterior power would need millions of line bundles and more than 6 GB of
+        # memory. The request itself only needs a few hundred.
+        first = [(i * i % 31, i ** 3 % 29, 7 * i % 23, i) for i in range(60)]
+        second = [(31 + i ** 3 % 37, 30 + i * i % 41, 25 + 11 * i % 43, 61 + i) for i in range(56)]
+        source = self.projective_spaces(1, 1, 1, 1) + f"monad {first},{second},0;\n"
+        euler = sum(math.prod(x + 1 for x in charges) for charges in first) - sum(math.prod(x + 1 for x in charges) for charges in second)
+        self.assertEqual(self.bundles(source, "Monad")[0][1], ["a1", f"{-euler}+a1", "0", "0", "0"])
+        self.assertIn("did not check the exterior powers of the monad", self.warnings(source + "cohom Monad;"))
+
     def test_messages_for_bundle_statements(self):
         source = self.projective_spaces(1, 1)
         for text, message in (
