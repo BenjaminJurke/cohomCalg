@@ -16,6 +16,7 @@
 
 
 #include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <fstream>
 #include <map>
@@ -113,45 +114,60 @@ void CInputFile::Clear()
     vNames.clear();
 }
 
+// Removes everything between a '%' and the end of the line, which can be CR as well.
+static string WithoutComments(const string &text)
+{
+    string out;
+    bool comment = false;
+    for (char c : text)
+    {
+        if (c == '%') comment = true;
+        if (c == '\n' || c == '\r') comment = false;
+        if (!comment) out += c;
+    }
+    return out;
+}
+
 bool CInputFile::ReadInputFileWithoutComments(string strFileName, string &out_contents)
 {
     /* This function simply reads in all lines from the text file and cuts of everything after
        a '%' character, which is reserved for comments. The result is a "comment-free" string
-       containing the input file.
-       Note that only MAX_INPUT_LINES number of lines (see definition at the top of file) are
-       retrieved from the file. */
+       containing the input file. The file has to have fewer than MAX_INPUT_LINES lines. */
 
     ifstream ifs(strFileName.c_str());
-    if (!ifs.is_open())
+    string contents;
+    size_t nLines = 0;
+    for (char buf[4096]; ifs.read(buf, sizeof(buf)) || ifs.gcount(); )
+    {
+        contents.append(buf, size_t(ifs.gcount()));
+        nLines += size_t(count(buf, buf + ifs.gcount(), '\n'));
+
+        // Stop here, as other kinds of files can be very large.
+        if (contents.compare(0, 2, "\xff\xfe") == 0 || contents.compare(0, 2, "\xfe\xff") == 0)
+        {
+            ERR_OUT("The input file '" << strFileName << "' is in the format UTF-16. Save it as plain text or UTF-8.");
+            return false;
+        }
+        if (find(buf, buf + ifs.gcount(), '\0') != buf + ifs.gcount())
+        {
+            ERR_OUT("The input file '" << strFileName << "' contains zero bytes. It is not a plain text file.");
+            return false;
+        }
+        if (nLines >= MAX_INPUT_LINES)
+        {
+            ERR_OUT("The input file '" << strFileName << "' has " << MAX_INPUT_LINES << " lines or more. Only fewer lines are supported.");
+            return false;
+        }
+    }
+    if (!ifs.is_open() || ifs.bad())
     {
         ERR_OUT("Could not open or read the file '" << strFileName << "'.");
         return false;
     }
 
-    out_contents.clear();
-
-    string line;
-
-    unsigned int nLines = 0;
-
-    // Work through the lines and cut of everything after a '%'-character
-    while ((getline(ifs, line)) && (nLines++ < MAX_INPUT_LINES))
-    {
-        size_t comment = line.find('%');
-        out_contents.append("\n");
-        if (comment != string::npos)
-            out_contents.append(line.substr(0,comment));
-        else
-            out_contents.append(line);
-    }
-
-    // Have we reached the legal maximum of lines - which is considered an error!
-    if (nLines >= MAX_INPUT_LINES)
-    {
-        ERR_OUT("The input file '" << strFileName << "' contains more than " << MAX_INPUT_LINES << " lines.");
-        return false;
-    }
-
+    // Some editors write this mark in front of UTF-8.
+    if (contents.compare(0, 3, "\xef\xbb\xbf") == 0) contents.erase(0, 3);
+    out_contents = WithoutComments(contents);
     return true;
 }
 
@@ -171,7 +187,8 @@ bool CInputFile::ReadAndParseInputFile(string strFileName, string strAppend, CIn
             return false;
     }
 
-    input_data.append(strAppend);
+    // The last statement of the file can lack its semicolon.
+    input_data.append("\n" + WithoutComments(strAppend));
 
     if (!ParseInput(input_data.c_str()))
         return false;
@@ -182,6 +199,28 @@ bool CInputFile::ReadAndParseInputFile(string strFileName, string strAppend, CIn
     return true;
 }
 
+
+// Whether a charge is in the supported range
+static bool CheckCharge(int64_t value)
+{
+    if (value <= MAX_GLSM_RANGE && value >= -MAX_GLSM_RANGE) return true;
+    ERR_OUT("The charge value " << value << " is out of allowed range " << -MAX_GLSM_RANGE << ".." << MAX_GLSM_RANGE << ".");
+    return false;
+}
+
+// The first list of charges determines their number.
+static bool CheckNumberOfCharges(size_t number, size_t &expected)
+{
+    if (!number)
+    {
+        ERR_OUT("The list of GLSM charges is empty.");
+        return false;
+    }
+    if (expected < 1) expected = number;
+    if (number == expected) return true;
+    ERR_OUT("Unequal number of GLSM charges: " << number << " instead of " << expected << ".");
+    return false;
+}
 
 void CInputFile::HandleSyntaxError(size_t iCommandNumber, const char *pCmdStart, ptrdiff_t iErrOffset)
 {
@@ -256,6 +295,12 @@ bool CInputFile::ParseVertexCommand(CTokenizer &tok)
     }
 
     if (!tok.GetNextToken().GetSymbol(c)) return false;
+    if (c != '=' && c != '|' && c != ';')
+    {
+        ERR_OUT("The name '" << strCoordName << "' is followed by " << (isprint((unsigned char) c) ? string("'") + c + "'" : "another character")
+                << ". The names of coordinates consist of letters and digits.");
+        return false;
+    }
     if (c == '=')
     {
         // Read and discard the vertex data
@@ -294,21 +339,7 @@ bool CInputFile::ParseVertexCommand(CTokenizer &tok)
 
             GLSM.clear();
             if (!tok.GetIntegerList(GLSM)) return false;
-            size_t nCurGLSMch = GLSM.size();
-            if (nCurGLSMch < 1)
-            {
-                ERR_OUT("Invalid number of GLSM charges supplied.");
-                return false;
-            }
-
-            // Check that we have a equal number of GLSM charges from all vertices
-            if (numGLSMch < 1)
-                numGLSMch = nCurGLSMch;
-            if (numGLSMch != nCurGLSMch)
-            {
-                ERR_OUT("Unequal number of GLSM charges.");
-                return false;
-            }
+            if (!CheckNumberOfCharges(GLSM.size(), numGLSMch)) return false;
 
             if (!tok.GetNextToken().GetSymbol(c)) return false;
         }
@@ -316,23 +347,18 @@ bool CInputFile::ParseVertexCommand(CTokenizer &tok)
             return false;
     }
 
+    if (c != ';') return false;
     if (!bGLSM)
     {
-        ERR_OUT("No GLSM data was supplied.");
+        ERR_OUT("The coordinate '" << strCoordName << "' has no GLSM charges.");
         return false;
     }
-
-    if (c != ';') return false;
 
     // We have to check if the GLSM charges are in range and convert to 32-bit vars
     GLSMranged.resize(numGLSMch);
     for (size_t i=0; i<numGLSMch; i++)
     {
-        if ((GLSM[i] > MAX_GLSM_RANGE) || (GLSM[i] < -MAX_GLSM_RANGE))
-        {
-            ERR_OUT("Target divisor charge value " << GLSM[i] << " is out of allowed range.");
-            return false;
-        }
+        if (!CheckCharge(GLSM[i])) return false;
         GLSMranged[i] = (int32_t) GLSM[i];
     }
 
@@ -452,21 +478,7 @@ bool CInputFile::ParseAmbientCohomCommand(CTokenizer &tok)
 
     // Read in the GLSM charges
     if (!tok.GetIntegerList(GLSM)) return false;
-    size_t nCurGLSMch = GLSM.size();
-    if (nCurGLSMch < 1)
-    {
-        ERR_OUT("Invalid number of GLSM charges supplied.");
-        return false;
-    }
-
-    // Check if we have the correct number of GLSM charges
-    if (numGLSMch < 1)
-        numGLSMch = nCurGLSMch;
-    if (numGLSMch != nCurGLSMch)
-    {
-        ERR_OUT("Unequal number of GLSM charges.");
-        return false;
-    }
+    if (!CheckNumberOfCharges(GLSM.size(), numGLSMch)) return false;
 
     if (!tok.GetNextToken().GetSymbol(c)) return false;
     if (c != ';') return false;
@@ -477,11 +489,7 @@ bool CInputFile::ParseAmbientCohomCommand(CTokenizer &tok)
     GLSMranged.resize(numGLSMch);
     for (size_t i=0; i<numGLSMch; i++)
     {
-        if ((GLSM[i] > MAX_GLSM_RANGE) || (GLSM[i] < -MAX_GLSM_RANGE))
-        {
-            ERR_OUT("Target divisor charge value " << GLSM[i] << " is out of allowed range.");
-            return false;
-        }
+        if (!CheckCharge(GLSM[i])) return false;
         GLSMranged[i] = (int32_t) GLSM[i];
     }
 
@@ -503,25 +511,11 @@ bool CInputFile::ReadCharges(CTokenizer &tok, vector<int32_t> &out)
 {
     vector<int64_t> list;
     if (!tok.GetIntegerList(list)) return false;
-    if (list.empty())
-    {
-        ERR_OUT("Invalid number of GLSM charges supplied.");
-        return false;
-    }
-    if (numGLSMch < 1) numGLSMch = list.size();
-    if (list.size() != numGLSMch)
-    {
-        ERR_OUT("Unequal number of GLSM charges: " << list.size() << " instead of " << numGLSMch << ".");
-        return false;
-    }
+    if (!CheckNumberOfCharges(list.size(), numGLSMch)) return false;
     out.clear();
     for (int64_t value : list)
     {
-        if (value > MAX_GLSM_RANGE || value < -MAX_GLSM_RANGE)
-        {
-            ERR_OUT("Charge value " << value << " is out of allowed range.");
-            return false;
-        }
+        if (!CheckCharge(value)) return false;
         out.push_back(int32_t(value));
     }
     return true;
@@ -576,9 +570,14 @@ bool CInputFile::ParseMonadCommand(CTokenizer &tok)
     }
     if (!ReadSymbol(tok, ',') || !ReadListOfCharges(tok, vMonadConstraints) || !ReadSymbol(tok, ',')) return false;
     if (!tok.GetNextToken().GetInteger(r)) return false;
-    if (r < 0 || uint64_t(r) + vMonadConstraints.size() >= vMonadCharges.size())
+    if (r < 0)
     {
-        ERR_OUT("The rank of the monad bundle is not positive.");
+        ERR_OUT("The number of trivial line bundles in the monad is negative.");
+        return false;
+    }
+    if (uint64_t(r) + vMonadConstraints.size() >= vMonadCharges.size())
+    {
+        ERR_OUT("The rank " << vMonadCharges.size() << "-" << vMonadConstraints.size() << "-" << r << " of the monad bundle is not positive.");
         return false;
     }
     numMonadTrivial = uint64_t(r);
@@ -609,7 +608,7 @@ bool CInputFile::ParseActionCommand(CTokenizer &tok)
     if (!tok.GetNextToken().GetInteger(order)) return false;
     if (order < 1 || order > MAX_ORDER)
     {
-        ERR_OUT("The order of the action is out of the allowed range.");
+        ERR_OUT("The order " << order << " of the action is out of the allowed range 1.." << MAX_ORDER << ".");
         return false;
     }
     action.order = int32_t(order);
@@ -740,7 +739,8 @@ bool CInputFile::ParseMonomialFileCommand(CTokenizer &tok)
 bool CInputFile::DiscardCommand(CTokenizer &tok)
 {
     /* This function parses and ignored any command like input, i.e. it looks for a starting WORD
-	   token and ignored everything up to the final symbol:
+	   token and ignored everything up to the final symbol. Another command before it means that the
+	   symbol is missing:
 
        anycommand (...ignored...);
 
@@ -760,6 +760,9 @@ bool CInputFile::DiscardCommand(CTokenizer &tok)
 
         if (next.WhatType() == TOKEN_ERR)
             return false;
+        for (const char *command : {"vertex", "picardgen", "srideal", "ambientcohom", "monomialfile", "subvariety", "monad", "action",
+                                    "cohom", "equivariantcohom"})
+            if (next.GetWord(str) && str == command) return false;
         if (next.GetSymbol(c))
         {
             if (c == ';')
@@ -923,12 +926,16 @@ bool CInputFile::ParseInput(const char *pInputData)
         return false;
     }
     uint64_t numCharacters = 1;
-    for (auto &action : vActions)
+    for (size_t k = 0; k < vActions.size(); ++k)
     {
+        auto &action = vActions[k];
         if (action.equations.empty()) action.equations.resize(vEquations.size(), 0);
-        if (action.weights.size() != mCoords.size() || action.equations.size() != vEquations.size())
+        const bool wrongWeights = action.weights.size() != mCoords.size();
+        if (wrongWeights || action.equations.size() != vEquations.size())
         {
-            ERR_OUT("An action needs one number for each coordinate, and one for each equation in the second list.");
+            ERR_OUT("The " << (wrongWeights ? "first" : "second") << " list of action no. " << k + 1 << " has "
+                    << (wrongWeights ? action.weights.size() : action.equations.size()) << " numbers, but there are "
+                    << (wrongWeights ? mCoords.size() : vEquations.size()) << (wrongWeights ? " coordinates." : " equations."));
             return false;
         }
         numCharacters *= uint64_t(action.order);
@@ -950,6 +957,34 @@ bool CInputFile::ParseInput(const char *pInputData)
     return true;
 }
 
+
+// Whether no nontrivial combination of the rows of charges is zero. A combination
+// that is only zero modulo all three primes would be needed for a wrong answer.
+static bool AreRowsIndependent(const map<string, vector<int32_t> > &coordinates, size_t numRows)
+{
+    for (int64_t p : {2147483647, 2147483629, 2147483587})
+    {
+        vector<vector<int64_t> > rows(numRows);
+        for (size_t i = 0; i < numRows; ++i)
+            for (const auto &coordinate : coordinates) rows[i].push_back((coordinate.second[i] % p + p) % p);
+        size_t rank = 0;
+        for (size_t j = 0; j < coordinates.size() && rank < numRows; ++j)
+        {
+            size_t pivot = rank;
+            while (pivot < numRows && !rows[pivot][j]) ++pivot;
+            if (pivot == numRows) continue;
+            swap(rows[rank], rows[pivot]);
+            for (size_t i = rank + 1; i < numRows; ++i)
+            {
+                const int64_t factor = rows[i][j], a = rows[rank][j];
+                for (size_t k = j; k < rows[i].size(); ++k) rows[i][k] = (rows[i][k] * a % p + (p - factor) * rows[rank][k]) % p;
+            }
+            ++rank;
+        }
+        if (rank == numRows) return true;
+    }
+    return false;
+}
 
 bool CInputFile::TranslateToInternalData(CInternalData &intdata)
 {
@@ -975,6 +1010,11 @@ bool CInputFile::TranslateToInternalData(CInternalData &intdata)
     if (numGLSMch >= numCoords)
     {
         ERR_OUT("The number of GLSM charges must be smaller than the number of coordinates.");
+        return false;
+    }
+    if (!AreRowsIndependent(mCoords, numGLSMch))
+    {
+        ERR_OUT("The GLSM charges are linearly dependent. One of them is a combination of the others for all coordinates.");
         return false;
     }
     map<string, vector<int32_t> >::const_iterator it = mCoords.begin();

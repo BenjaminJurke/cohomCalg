@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <memory>
 #include <set>
 #include <stdexcept>
 
@@ -25,13 +26,13 @@ namespace
     // INT64_MIN is not used, so that every number has a negative.
     int64_t Add(int64_t a, int64_t b)
     {
-        if (b > 0 ? a > INT64_MAX - b : a < -INT64_MAX - b) throw overflow_error("overflow in an exact sequence");
+        if (b > 0 ? a > INT64_MAX - b : a < -INT64_MAX - b) throw overflow_error("the numbers in the exact sequences are too large");
         return a + b;
     }
 
     int64_t Multiply(int64_t a, int64_t b)
     {
-        if (a && b && abs(a) > INT64_MAX / abs(b)) throw overflow_error("overflow in an exact sequence");
+        if (a && b && abs(a) > INT64_MAX / abs(b)) throw overflow_error("the numbers in the exact sequences are too large");
         return a * b;
     }
 }
@@ -292,6 +293,7 @@ void LinearSystem::RequireExact(const Cohomology &a, const Cohomology &b, const 
 
 void LinearSystem::Simplify()
 {
+    set<size_t> finished;    // in parts without a new equation, which later ones do not change
     for (bool changed = true; changed && consistent; )
     {
         changed = false;
@@ -313,7 +315,7 @@ void LinearSystem::Simplify()
             for (const auto &term : form.terms)
             {
                 key[term.first] = make_pair(term.second.Num(), term.second.Den());
-                unknowns.insert(term.first);
+                if (!finished.count(term.first)) unknowns.insert(term.first);
             }
             const auto entry = strongest.insert(make_pair(key, form));
             if (!entry.second && form.constant < entry.first->second.constant) entry.first->second = form;
@@ -366,29 +368,47 @@ void LinearSystem::Simplify()
                 // What has been found so far is true. The rest stays unknown.
             }
             for (const auto &form : zero) RequireZero(form);
+            if (zero.empty()) finished.insert(own.begin(), own.end());
             changed = changed || !zero.empty();
         }
     }
 }
 
-LinearSystem::Range LinearSystem::GetRange(const LinearForm &form) const
+vector<LinearSystem::Range> LinearSystem::GetRanges(const vector<LinearForm> &forms) const
 {
-    const LinearForm f = Reduce(form);
-    Range range;
-    try
+    vector<Range> ranges;
+    unique_ptr<Simplex> simplex;     // with the unknowns below, to be used again
+    set<size_t> unknowns;
+    for (const auto &form : forms)
     {
-        Simplex simplex(Connected(positive, f));
-        Rational value;
-        if (simplex.Maximum(Rational(-1) * f, value)) range.low = max(int64_t(0), (-value).Ceil());
-        if (simplex.Maximum(f, value))
+        const LinearForm f = Reduce(form);
+        Range range;
+        try
         {
-            range.high = value.Floor();
-            range.bounded = true;
+            if (!simplex || any_of(f.terms.begin(), f.terms.end(),
+                                   [&](const pair<const size_t, Rational> &term) { return !unknowns.count(term.first); }))
+            {
+                simplex.reset();
+                unknowns.clear();
+                const vector<LinearForm> part = Connected(positive, f);
+                for (const auto &entry : part)
+                    for (const auto &term : entry.terms) unknowns.insert(term.first);
+                simplex.reset(new Simplex(part));
+            }
+            Rational value;
+            if (simplex->Maximum(Rational(-1) * f, value)) range.low = max(int64_t(0), (-value).Ceil());
+            if (simplex->Maximum(f, value))
+            {
+                range.high = value.Floor();
+                range.bounded = true;
+            }
         }
+        catch (const overflow_error &)
+        {
+            // The weaker range is true as well.
+            simplex.reset();
+        }
+        ranges.push_back(range);
     }
-    catch (const overflow_error &)
-    {
-        // The weaker range is true as well.
-    }
-    return range;
+    return ranges;
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <new>
+#include "exactseq.h"
 #include "main.h"
 
 using namespace std;
@@ -16,8 +17,10 @@ namespace
     // Even 63 products of these two and all sums of two squares do.
     constexpr int64_t coefficientLimit = 1 << 30, exponentLimit = 1 << 26;
 
-    // About a second
-    constexpr uint64_t workLimit = 300000000;
+    // About a second for all checks and some milliseconds for the fan alone
+    constexpr uint64_t fullLimit = 300000000, fanLimit = 3000000;
+    // The input has the same limit.
+    constexpr int64_t chargeLimit = 1 << 20;
 
     const char *const invalid = "the charges and the Stanley-Reisner ideal do not describe a complete simplicial fan";
     const char *const tooLarge = "the numbers are too large";
@@ -146,6 +149,84 @@ size_t CGeometry::RankOfCharges(uint64_t coordinates, int64_t p)
     return Eliminate(rows, r, p, determinant);
 }
 
+// A basis of the lattice that the charges of these coordinates generate. Row j
+// begins with j zeros.
+vector<CGeometry::Vector> CGeometry::Triangular(uint64_t coordinates)
+{
+    vector<Vector> rows;
+    for (size_t i : List(coordinates)) rows.push_back(coordinateCharges[i]);
+    for (size_t j = 0; j < r; ++j)
+        for (bool again = true; again; )
+        {
+            // The smallest number in this column reduces the others.
+            size_t pivot = rows.size();
+            for (size_t i = j; i < rows.size(); ++i)
+                if (rows[i][j] && (pivot == rows.size() || abs(rows[i][j]) < abs(rows[pivot][j]))) pivot = i;
+            if (pivot == rows.size()) throw NotFan("The rows of the charges are linearly dependent.");
+            swap(rows[j], rows[pivot]);
+            again = false;
+            for (size_t i = 0; i < rows.size(); ++i)
+            {
+                const int64_t factor = i == j ? 0 : rows[i][j] / rows[j][j];
+                again = again || (i > j && rows[i][j] % rows[j][j]);
+                if (!factor) continue;
+                Spend(r);
+                for (size_t k = j; k < r; ++k)
+                {
+                    if (rows[j][k] && abs(factor) > INT64_MAX / 4 / abs(rows[j][k])) throw NotChecked(tooLarge);
+                    rows[i][k] -= factor * rows[j][k];
+                    if (abs(rows[i][k]) > INT64_MAX / 4) throw NotChecked(tooLarge);
+                }
+            }
+        }
+    rows.resize(r);
+    return rows;
+}
+
+// How many classes modulo the charges of these coordinates there are. This is
+// the order of the group that fixes the points where the others vanish.
+int64_t CGeometry::Index(uint64_t coordinates)
+{
+    int64_t out = 1;
+    const vector<Vector> rows = Triangular(coordinates);
+    for (size_t j = 0; j < r; ++j)
+    {
+        if (abs(rows[j][j]) > INT64_MAX / out) throw NotChecked(tooLarge);
+        out *= abs(rows[j][j]);
+    }
+    return out;
+}
+
+// Returns false if the charges are not in the lattice.
+bool CGeometry::ToLattice(const Vector &charges, Vector &out) const
+{
+    out.assign(charges.begin(), charges.begin() + ptrdiff_t(r));
+    if (lattice.empty()) return true;
+    for (size_t j = 0; j < r; ++j)
+    {
+        if (out[j] % lattice[j][j]) return false;
+        out[j] /= lattice[j][j];
+        for (size_t k = j + 1; k < r; ++k)
+        {
+            if (out[j] && abs(lattice[j][k]) > INT64_MAX / 4 / abs(out[j])) throw NotChecked(tooLarge);
+            out[k] -= out[j] * lattice[j][k];
+            if (abs(out[k]) > INT64_MAX / 4) throw NotChecked(tooLarge);
+        }
+    }
+    for (int64_t x : out)
+        if (abs(x) > chargeLimit) throw NotChecked(tooLarge);
+    return true;
+}
+
+void CGeometry::FindLattice()
+{
+    if (Index(id.GetCompleteUnion()) == 1) return;
+    lattice = Triangular(id.GetCompleteUnion());
+    vector<Vector> charges(n);
+    for (size_t i = 0; i < n; ++i) ToLattice(coordinateCharges[i], charges[i]);
+    coordinateCharges = charges;
+}
+
 // The coordinates outside of a maximal cone are a minimal set that meets all
 // generators of the Stanley-Reisner ideal.
 void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
@@ -162,14 +243,31 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
     if (!next)
     {
         MaximalCone cone{id.GetCompleteUnion() & ~outside, List(outside), {}, 0};
-        if (cone.outside.size() != r) throw NotChecked(invalid);
+        const string names = id.Int64ToCoordProduct(cone.coordinates, ", ", "none");
+        if (cone.outside.size() < r)
+        {
+            if (!IsCone(outside))
+                throw NotFan("The ideal allows the coordinates " + names + " to vanish together. This is not possible for these charges. "
+                             "Probably a generator is missing or too long.", true);
+            const string reason = "The ideal allows " + to_string(n - cone.outside.size()) +
+                " coordinates to vanish together (" + names + "), but the dimension is only " + to_string(dimX) + ".";
+            if (!onlyFan) throw NotFan(reason);
+            if (notFan.empty()) notFan = reason;    // look for something worse
+            return;
+        }
+        if (cone.outside.size() > r)
+            throw NotFan("The ideal does not allow any other coordinate to vanish together with " + names + ", but in dimension " +
+                         to_string(dimX) + " there have to be as many. Probably a generator is wrong or too short.");
         vector<Vector> rows(r, Vector(2 * r));
         for (size_t j = 0; j < r; ++j)
         {
             for (size_t k = 0; k < r; ++k) rows[j][k] = Mod(Charge(cone.outside[k], j), prime);
             rows[j][r+j] = 1;
         }
-        if (Eliminate(rows, r, prime, cone.multiplicity) < r) throw NotChecked(invalid);
+        if (Eliminate(rows, r, prime, cone.multiplicity) < r)
+            throw NotFan("The ideal allows all coordinates except " + id.Int64ToCoordProduct(outside, ", ") +
+                         " to vanish together, but the charges of these are linearly dependent.");
+        if (onlyFan) return;
         cone.multiplicity = min(cone.multiplicity, prime - cone.multiplicity);
         cone.inverse.reserve(r * r);
         for (const auto &row : rows)
@@ -182,6 +280,40 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
         FindCones(outside | uint64_t(1) << i, excluded);
         excluded |= uint64_t(1) << i;
     }
+}
+
+// Whether the other coordinates can vanish together at a point of a toric variety.
+// Each relation between their rays needs two positive and two negative coefficients
+// then. Otherwise the cone would contain a line or a ray that is not an edge.
+bool CGeometry::IsCone(uint64_t outside)
+{
+    const vector<size_t> inside = List(id.GetCompleteUnion() & ~outside);
+    for (size_t exception = 0; exception <= inside.size(); ++exception)
+    {
+        // The relations are the combinations of the rows of charges.
+        Spend(100 * n, r);
+        LinearSystem system;
+        vector<LinearForm> coefficients(n), factors(r);
+        for (auto &factor : factors)
+        {
+            factor = system.NewUnknown();
+            factor.Add(system.NewUnknown(), -1);
+        }
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < r; ++j) coefficients[i].Add(factors[j], Charge(i, j));
+        for (size_t i : List(outside)) system.RequireZero(coefficients[i]);
+        LinearForm sum;
+        for (size_t k = 0; k < inside.size(); ++k)
+        {
+            const int sign = k == exception ? -1 : 1;
+            system.RequireNonNegative(Rational(sign) * coefficients[inside[k]]);
+            sum.Add(coefficients[inside[k]], sign);
+        }
+        system.RequireNonNegative(LinearForm(1) - sum);
+        const LinearSystem::Range range = system.GetRanges({sum})[0];
+        if (range.bounded && range.high == 1) return false;
+    }
+    return true;
 }
 
 // The points of X at a cone are singular if its multiplicity is not 1.
@@ -226,10 +358,12 @@ bool CGeometry::HasCharacters(const Charges &charges, const Vector &exponents) c
 CGeometry::Vector CGeometry::FindMonomial(const MaximalCone &cone, const Charges &charges)
 {
     // The remainders are the exponents if they solve the equations.
-    const Vector solution = Solve(cone, Vector(charges.begin(), charges.begin() + ptrdiff_t(r)));
+    Vector right;
+    if (!ToLattice(Vector(charges.begin(), charges.end()), right)) return Vector();
+    const Vector solution = Solve(cone, right);
     for (size_t j = 0; j < r; ++j)
     {
-        int64_t sum = -charges[j];
+        int64_t sum = -right[j];
         for (size_t k = 0; k < r; ++k) sum += solution[k] * Charge(cone.outside[k], j);
         if (sum) return Vector();
     }
@@ -303,8 +437,11 @@ void CGeometry::FindMonomials(const Charges &charges, const function<void(const 
     for (size_t k = 0; k < r; ++k) inequalities.push_back(Inequality{Vector(dimX + 1), 0, uint64_t(1) << k});
     for (size_t i = 0; i <= dimX; ++i)
     {
-        Vector right(charges.begin(), charges.begin() + ptrdiff_t(r));
-        for (size_t j = 0; j < r && i < dimX; ++j) right[j] = Charge(inside[i], j);
+        Vector right;
+        if (i < dimX)
+            right = coordinateCharges[inside[i]];
+        else if (!ToLattice(Vector(charges.begin(), charges.end()), right))
+            throw NotChecked(invalid);
         const Vector solution = Solve(cone, right);
         for (size_t k = 0; k < r; ++k)
         {
@@ -445,6 +582,7 @@ void CGeometry::CheckOrbits()
     // orbits of all its subsets. Start with the other maximal cones and remove
     // coordinates until it holds.
     empty = true;
+    vector<pair<uint64_t, int> > singularOrbits;    // of X that S meets, with the codimension in S
     vector<uint64_t> todo;
     for (const auto &cone : cones)
         if (cone.multiplicity != 1 || basePoints.count(cone.coordinates)) todo.push_back(cone.coordinates);
@@ -507,8 +645,8 @@ void CGeometry::CheckOrbits()
         if (!AreIndependent(differences)) continue;
 
         empty = false;
-        if (inSingularX) Keep(singularX, cone);
         if (derivatives.size() > coordinates.size()) Keep(excess, cone);
+        if (inSingularX) singularOrbits.push_back(make_pair(cone, int(coordinates.size()) - int(derivatives.size())));
 
         // S is smooth where the matrix of the derivatives has the full rank. If
         // not, a combination of its rows vanishes. Its nonzero coefficients are
@@ -528,6 +666,20 @@ void CGeometry::CheckOrbits()
             Keep(singular, cone);
             break;
         }
+    }
+
+    // A part of the group can fix a whole component of S, and only the rest matters.
+    map<uint64_t, int64_t> components;
+    for (const auto &orbit : singularOrbits)
+        if (!orbit.second) components[orbit.first] = Index(id.GetCompleteUnion() & ~orbit.first);
+    for (const auto &orbit : singularOrbits)
+    {
+        int64_t common = 1;
+        for (const auto &component : components)
+            if (!(component.first & ~orbit.first)) common = max(common, component.second);
+        if (common > 1 && Index(id.GetCompleteUnion() & ~orbit.first) == common) continue;
+        Keep(singularX, orbit.first);
+        if (orbit.second == 1) Keep(reflection, orbit.first);
     }
 }
 
@@ -605,19 +757,56 @@ bool CGeometry::IsDegenerate(const vector<Charges> &from, const vector<Charges> 
     return false;
 }
 
-CGeometry::CGeometry(const CInternalData &data, const vector<Charges> &charges, const Dimensions &known)
+CGeometry::CGeometry(const CInternalData &data, bool withCharacters, const Dimensions &known, uint64_t limit, bool fan)
     : id(data), dimensions(known), n(data.GetNumCoordinates()), r(data.GetNumGLSMch()), dimX(data.GetDimension()),
-      equivariant(!charges.empty() && charges[0].size() > r)
+      equivariant(withCharacters), workLimit(limit), onlyFan(fan)
+{
+    for (const auto &coordinate : id.GetInternalCoordData())
+        coordinateCharges.push_back(Vector(coordinate.GLSMch.x, coordinate.GLSMch.x + r));
+}
+
+static void PrintFanWarning(const string &reason)
+{
+    WARN_OUT("The charges and the Stanley-Reisner ideal do not describe a complete simplicial fan. " << reason << " The results can be wrong if this is not intended.");
+}
+
+bool CGeometry::CheckFan(const CInternalData &data)
+{
+    const Dimensions none;
+    CGeometry geometry(data, false, none, fanLimit, true);
+    try
+    {
+        geometry.FindCones(0, 0);
+    }
+    catch (const NotFan &e)
+    {
+        if (e.impossible)
+        {
+            ERR_OUT("The Stanley-Reisner ideal does not belong to a toric variety with these GLSM charges. " << e.what());
+            return false;
+        }
+        geometry.notFan = e.what();
+    }
+    catch (const NotChecked &) {}
+    if (!geometry.notFan.empty()) PrintFanWarning(geometry.notFan);
+    return true;
+}
+
+CGeometry::CGeometry(const CInternalData &data, const vector<Charges> &charges, const Dimensions &known)
+    : CGeometry(data, !charges.empty() && charges[0].size() > size_t(data.GetNumGLSMch()), known, fullLimit, false)
 {
     try
     {
+        FindLattice();
         FindCones(0, 0);
         for (const auto &cone : cones) CheckMultiplicity(cone);
-        for (int64_t p : primes)
-            if (RankOfCharges(id.GetCompleteUnion(), p) < r)
-                throw NotChecked("the charges of the coordinates only generate a sublattice, for example multiples of " + to_string(p));
         equations = Choose(charges, basePoints);
         CheckOrbits();
+    }
+    catch (const NotFan &e)
+    {
+        notFan = e.what();
+        notChecked = invalid;
     }
     catch (const NotChecked &e)
     {
@@ -641,6 +830,7 @@ void CGeometry::PrintWarnings() const
     for (const auto &request : id.GetBundleRequests())
         needsSmooth = needsSmooth || (request.tangent && request.type != CInternalData::LINE_BUNDLE);
 
+    if (!notFan.empty()) PrintFanWarning(notFan);
     if (empty) WARN_OUT("S is empty, as general equations with " << given << " have no common solution.");
     if (excess != NONE)
     {
@@ -649,16 +839,20 @@ void CGeometry::PrintWarnings() const
                  << " is too large." << (equivariant ? " Results of 'cohom' assume a complete intersection." : ""));
         return;
     }
-    if (singularX != NONE && CBits::CountBits(singularX) == 1)
-        WARN_OUT("The charges of the coordinates other than " << id.Int64ToCoordProduct(singularX) << " only generate a sublattice. The "
-                 "results are those of an orbifold with a group that fixes all points at " << where(singularX) << ".");
+    if (reflection != NONE && CBits::CountBits(reflection) == 1)
+        WARN_OUT("The charges of the coordinates other than " << id.Int64ToCoordProduct(reflection) << " only generate a sublattice. The "
+                 "results are those of an orbifold with a group that fixes all points at " << where(reflection) << ".");
+    else if (reflection != NONE)
+        WARN_OUT("The ambient space is singular at " << where(singularX) << ", and S contains a divisor of such points at " << where(reflection)
+                 << ". The results are those of the orbifold S. Its tangent bundle is not the one of the variety S.");
     else if (singularX != NONE)
         WARN_OUT("The ambient space is singular at " << where(singularX) << (id.GetEquations().empty() ? "" : ", and S contains such points")
                  << ". The results are those of the singular space without a resolution.");
-    if (singular != NONE && needsSmooth)
+    if (singular != NONE)
         WARN_OUT("S is singular at " << where(singular) << " for all equations with " << given << "."
-                 << (equivariant ? " Results of 'cohom' for the tangent bundle and Hodge numbers assume a smooth S." : ""));
-    if (!notChecked.empty())
+                 << (!needsSmooth ? " The results for line bundles and monads are those of this S." :
+                     equivariant ? " Results of 'cohom' for the tangent bundle and Hodge numbers assume a smooth S." : ""));
+    if (!notChecked.empty() && notFan.empty())
         WARN_OUT("The program did not completely check that "
                  << (id.GetEquations().empty() ? "the ambient space is smooth" : needsSmooth ? "S is a smooth complete intersection" :
                      "S is a complete intersection") << ", because " << notChecked << ".");

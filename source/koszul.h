@@ -30,7 +30,8 @@ class CKoszul
         std::map<size_t, std::string> names;                  // of the unknowns that are left
         std::map<size_t, LinearSystem::Range> ranges;
         std::string error;                 // instead of a result
-        std::string note;                  // about the calculation for general equations
+        std::string note;                  // about the calculation and its assumptions
+        bool incomplete = false;           // more relations could lead to more precise numbers
     };
 
   private:
@@ -53,6 +54,8 @@ class CKoszul
     // Limits for additional relations, see Optional
     size_t maxSteps = SIZE_MAX, maxKnown = SIZE_MAX;
     mutable size_t steps = 0;              // in Power
+    bool thorough = false;                 // allows more of them
+    bool incomplete = false;               // relations were left out because of the limits
 
     enum Kind { LINE, SUM_E, SUM_E_DUAL, BUNDLE, BUNDLE_DUAL, POWER_E_DUAL, POWER_DUAL };
     typedef std::tuple<Kind, size_t, Charges> Key;
@@ -63,6 +66,7 @@ class CKoszul
         std::set<Charges> needed;
         std::map<Charges, std::vector<uint64_t> > known;
         bool collecting = true;
+        int64_t largest = 0;               // of the charges, without additional relations
     };
 
     const CInternalData &id;
@@ -88,6 +92,8 @@ class CKoszul
     Twists  Power(const std::vector<Charges> &bundles, size_t k, bool symmetric, size_t limit = SIZE_MAX) const;
     static uint64_t SymmetricRank(uint64_t r, uint64_t k);
 
+    int64_t    Largest(const Charges &charges) const;
+    std::string LineBundleName(const Charges &charges) const;
     Cohomology Unknown(size_t dimension);
     Cohomology OnX(const Twists &twists);
     Cohomology OnS(const Twists &twists, const Charges &twist);
@@ -113,9 +119,9 @@ class CKoszul
     std::string UseGeneralEquations(const CInternalData::BundleRequest &request, const std::vector<Cohomology> &rows,
                                     const CMonomialsList &ml);
 
-    // The assumption is something that was not checked and that general equations need.
-    // Additional relations take more time and are only used if they are asked for.
-    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const std::string &assumption, bool more);
+    // The remarks are sentences about what the numbers depend on.
+    // With more relations it takes more time.
+    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const std::vector<std::string> &remarks, bool more);
 
     typedef std::vector<CInternalData::BundleRequest> Requests;
     static bool Compute(const CInternalData &id, const CMonomialsList &ml, const Requests &requests, bool more, std::vector<Result> &out);

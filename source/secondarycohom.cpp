@@ -424,7 +424,7 @@ bool CSecondaryCohomology::Compute2ndCohomOfPart(const CInternalData &id, const 
             const int degree = useFaces ? int(k) : coordinates - int(k);
             if (degree < 0 || size_t(degree) > id.GetDimension())
             {
-                ERR_OUT("Invalid secondary degree for " << id.Int64ToMonomial(target));
+                ERR_OUT("Invalid secondary degree for " << id.Int64ToMonomial(target) << ", the Stanley-Reisner ideal does not fit the dimension.");
                 return false;
             }
             alternating += (coordinates - degree) % 2 ? -factor : factor;

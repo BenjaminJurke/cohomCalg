@@ -916,7 +916,8 @@ Matrix *full_dimensionize(Matrix const *M, int nbParms,
   WVL = compress_parms(permutedEqs, Eqs->NbColumns - 2 - Eqs->NbRows);
   /* Check for empty WVL (no solution) */
   if (!WVL) {
-    fprintf(stderr, "full_dimensionize > parameters compression failed.\n");
+    if (dbgCompParm)
+      fprintf(stderr, "full_dimensionize > parameters compression failed.\n");
     Matrix_Free(Eqs);
     Matrix_Free(Ineqs);
     Matrix_Free(permutedEqs);

@@ -25,6 +25,7 @@ headers and the configuration template from `include/polylib` under
 - `compress_parms.c` and `matrix_permutations.c` handle missing permutations
   and release temporary matrices and permutations on success and failure. An
   equation `0 = 0` is such a failure instead of a failed assertion.
+  The message about this failure only appears in the debug mode.
 - `polyhedron.c` avoids passing a null buffer to `memset` for an empty
   saturation matrix and pointer arithmetic on the null rows of an empty ray
   matrix or without equalities.

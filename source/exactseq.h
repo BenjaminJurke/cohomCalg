@@ -80,7 +80,8 @@ class LinearSystem
     void Simplify();
 
     bool IsConsistent() const { return consistent; }
-    Range GetRange(const LinearForm &form) const;
+    // Without an upper bound, the numbers were too large for the calculation.
+    std::vector<Range> GetRanges(const std::vector<LinearForm> &forms) const;
 };
 
 #endif

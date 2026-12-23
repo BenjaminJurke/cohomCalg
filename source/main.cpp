@@ -232,7 +232,7 @@ void CCmdLineArguments::PrintHelp()
 	CONSOLE_MSG_OUT("  --integrated    Produces minimalistic output for application integration.");
     CONSOLE_MSG_OUT("  --verboseN      Provides debug output at level N=1..6, e.g. --verbose3.");
 	CONSOLE_MSG_OUT("  --maxX=N        Defines limits for X=verts,srgens,cohoms to N.");
-    CONSOLE_MSG_OUT("  --threads=N     Computes up to N requests at the same time, N=1..256.");
+    CONSOLE_MSG_OUT("  --threads=N     Counts for up to N line bundles at the same time, N=1..256.");
     CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("The order of options is irrelevant, but later commands always overwrite");
     CONSOLE_MSG_OUT("prior options, e.g. from '--verbose4 --verbose1' only the later one will");
@@ -244,6 +244,15 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("The program automatically tries to add the file extension '.in' to the");
     CONSOLE_MSG_OUT("InputFileName. See the package manual for further information.");
+}
+
+// A directory can often be opened, but not read. An empty file can.
+static bool IsReadable(const string &strFileName)
+{
+    ifstream ifs(strFileName.c_str());
+    if (!ifs) return false;
+    ifs.peek();
+    return !ifs.bad();
 }
 
 bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
@@ -261,17 +270,20 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
     }
 
     // Check if someone actually requested the help
-    string strCurArg = argv[1];
-    if ((strCurArg.compare("--help") == 0) ||
-        (strCurArg.compare("-help") == 0) ||
-        (strCurArg.compare("/help") == 0) ||
-        (strCurArg.compare("--?") == 0) ||
-        (strCurArg.compare("-?") == 0) ||
-        (strCurArg.compare("/?") == 0))
+    string strCurArg;
+    for (int i=1; i<argc; i++)
     {
-        bHelp = true;
-        PrintHelp();
-        return false;
+        strCurArg = argv[i];
+        if ((strCurArg.compare("--help") == 0) ||
+            (strCurArg.compare("-help") == 0) ||
+            (strCurArg.compare("--?") == 0) ||
+            (strCurArg.compare("-?") == 0) ||
+            ((i == 1) && ((strCurArg.compare("/help") == 0) || (strCurArg.compare("/?") == 0))))
+        {
+            bHelp = true;
+            PrintHelp();
+            return false;
+        }
     }
 
     // An integrated run also has to reply to invalid arguments in front of this option
@@ -282,7 +294,6 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
     }
 
     // The last argument is expected to be a filename, other than than order is irrelevant
-    bool bCheckForFilename = true;
     bool bFileRequired = true;
     for (int i=1; i<argc; i++)
     {
@@ -335,31 +346,26 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
         }
         else
         {
-            if ((i == (argc-1)) && bCheckForFilename)
+            if (i < argc-1)
+            {
+                ERR_OUT("The input file '" << strCurArg << "' has to be the last argument, and only one file is possible.");
+                return false;
+            }
+            else
             {
                 // The last argument is supposed to be the input file
                 string filename = strCurArg;
 
                 // Test if the input file actually exits
-                ifstream iFileCheck(filename.c_str());
-                if (!iFileCheck)
+                if (!IsReadable(filename))
                 {
                     filename += ".in";
-                    iFileCheck.open(filename.c_str());
-                    if (!iFileCheck)
+                    if (!IsReadable(filename))
                     {
-                        if (bFileRequired)
-                        {
-                            ERR_OUT("Could not open file '" << strCurArg << "' or '" << filename << "'.");
-                            return false;
-                        }
-                        else
-                        {
-                            continue;
-                        }
+                        ERR_OUT("Could not open file '" << strCurArg << "' or '" << filename << "'.");
+                        return false;
                     }
                 }
-                iFileCheck.close();
 
                 // Store the filename and the (default) intermediate monomial file name
                 strInputFileName = filename;
@@ -469,6 +475,12 @@ static int RunApplication(int argc, char *argv[])
 
     //////////////////////////
 
+    // A wrong ideal would lead to wrong numbers.
+    if (!CGeometry::CheckFan(id))
+    {
+        if (CCmdLineArguments::GetIntegratedRun()) MSG_OUT_NOENDL("{False,\"Invalid input data\"}");
+        return 1;
+    }
 
     // STEP 4: Initialize the secondary sequences engine
     CSecondaryCohomology seccohom;
@@ -575,9 +587,9 @@ static int RunApplication(int argc, char *argv[])
         !CKoszul::ComputeAll(id, seccohom.GetMonomialsList(), bundles))
     {
 		if (CCmdLineArguments::GetVerboseLevel() < -5)
-			MSG_OUT_NOENDL("{False,\"Internal error while computing the cohomology\"}");
+			MSG_OUT_NOENDL("{False,\"Could not compute the cohomology\"}");
 		else
-			MSG_OUT("Internal error while computing the cohomology");
+			MSG_OUT("Could not compute the cohomology");
         return 1;
     }
 
@@ -640,6 +652,13 @@ static int RunApplication(int argc, char *argv[])
         MSG_OUT("    " << SecondsToTime(rationalscount)  << " for the counting of rational functions");
     }
 
+    cout.flush();
+    if (!cout)
+    {
+        ERR_OUT("Could not write the results to the standard output.");
+        return 1;
+    }
+
     CONSOLE_MSG_OUT("");
     CONSOLE_MSG_OUT("    All done. Program run successfully completed.");
     CONSOLE_MSG_OUT("");
@@ -663,8 +682,10 @@ static int RunApplication(int argc, char *argv[])
     }
     catch (const exception &e)
     {
-        // Most likely a very large calculation has run out of memory
-        ERR_OUT("The calculation was stopped (" << e.what() << ").");
+        if (dynamic_cast<const bad_alloc *>(&e))
+            ERR_OUT("The calculation was stopped, because there is not enough memory.");
+        else
+            ERR_OUT("The calculation was stopped (" << e.what() << ").");
         if (CCmdLineArguments::GetIntegratedRun())
             MSG_OUT_NOENDL("{False,\"The calculation was stopped\"}");
         return 1;

@@ -42,13 +42,21 @@ class CGeometry
     // Cones with an example for each problem, or NONE
     static const uint64_t NONE = ~uint64_t(0);
     uint64_t excess = NONE, singular = NONE, singularX = NONE;
+    uint64_t reflection = NONE;                 // where a group fixes a divisor of S, but not one of X
     bool empty = false;
     std::string notChecked;
+    std::string notFan;                         // why the input does not describe a complete simplicial fan
 
     // The dimensions are only used for the numbers of monomials. The charges can
     // be followed by the characters of the actions.
     CGeometry(const CInternalData &data, const std::vector<Charges> &charges, const Dimensions &dimensions);
     void PrintWarnings() const;
+
+    // A quick test of the charges and the Stanley-Reisner ideal alone. Returns
+    // false after an error message if there is no such toric variety, and prints a
+    // warning if it is not complete and simplicial. It does not cover everything
+    // that can be wrong, and it gives up for fans with very many cones.
+    static bool CheckFan(const CInternalData &data);
 
     // Whether a general map between these sums of line bundles does not have the full
     // rank at some point of S. If so, the same holds for all maps with polynomials as
@@ -57,6 +65,12 @@ class CGeometry
 
   private:
     typedef std::vector<int64_t> Vector;
+
+    struct NotFan : NotChecked
+    {
+        const bool impossible;                  // there is no such toric variety, complete or not
+        explicit NotFan(const std::string &reason, bool never = false) : NotChecked(reason), impossible(never) {}
+    };
 
     // Some monomials of a polynomial, of which only the differences of the
     // exponents matter: one of them and a random linear combination of all.
@@ -98,8 +112,15 @@ class CGeometry
     const Dimensions &dimensions;
     const size_t n, r, dimX;                    // numbers of coordinates and charges
     const bool equivariant;                     // the equations have the characters of the actions
+    const uint64_t workLimit;
+    const bool onlyFan;                         // see CheckFan
     uint64_t work = 0;
     std::mt19937_64 random;
+
+    // The charges of the coordinates can generate a sublattice, such as the
+    // multiples of 2. They are replaced by those for a basis of it.
+    std::vector<Vector> coordinateCharges;
+    std::vector<Vector> lattice;                // the basis in triangular form, or empty if all charges are possible
 
     std::vector<MaximalCone> cones;
     std::set<int64_t> primes;                   // of the multiplicities
@@ -111,7 +132,14 @@ class CGeometry
     bool AreIndependent(std::vector<Vector> rows);
     size_t RankOfCharges(uint64_t coordinates, int64_t p);
     std::vector<size_t> List(uint64_t coordinates) const;
-    int64_t Charge(size_t coordinate, size_t j) const { return id.GetInternalCoordData()[coordinate].GLSMch.x[j]; }
+    int64_t Charge(size_t coordinate, size_t j) const { return coordinateCharges[coordinate][j]; }
+
+    CGeometry(const CInternalData &data, bool withCharacters, const Dimensions &dimensions, uint64_t limit, bool fan);
+    bool IsCone(uint64_t outside);
+    std::vector<Vector> Triangular(uint64_t coordinates);
+    int64_t Index(uint64_t coordinates);
+    bool ToLattice(const Vector &charges, Vector &out) const;
+    void FindLattice();
 
     void FindCones(uint64_t outside, uint64_t excluded);
     void CheckMultiplicity(const MaximalCone &cone);

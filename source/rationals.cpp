@@ -229,10 +229,11 @@ static bool ComputeHermiteForm(Matrix *charges, Matrix *&H)
 }
 
 
-// Returns true if no integers, whatever their signs, have the degree of the divisor. PolyLib gives
-// no result in this case, which looks like an error.
-static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &divisor, bool equivariant)
+// Finds out whether any integers, whatever their signs, have the degree of the divisor. PolyLib gives
+// no result otherwise, which looks like an error. Returns false if the numbers are too large.
+static bool HasIntegerSolution(const CInternalData &id, const i32vec64 &divisor, bool equivariant, bool &out)
 {
+    out = true;
     // As in the lattice counter, each action adds an equation with one more unknown.
     const size_t numCoords = id.GetNumCoordinates(), numCharges = id.GetNumGLSMch();
     const size_t numActions = equivariant ? id.GetActions().size() : 0;
@@ -254,28 +255,28 @@ static bool HasNoIntegerSolution(const CInternalData &id, const i32vec64 &diviso
     Matrix_Free(charges);
     if (!completed) return false;
 
-    // Each row determines one more unknown. Numbers that could overflow and dependent charges
-    // leave the question open.
+    // Each row determines one more unknown.
     vector<int64_t> solution;
-    bool impossible = false;
-    for (size_t j = 0; j < r && value_notzero_p(H->p[j][j]); ++j)
+    for (size_t j = 0; j < r && out && value_notzero_p(H->p[j][j]); ++j)
     {
         int64_t rest = divisor.x[j];
         double size = 0;
         for (size_t i = 0; i < j; ++i) size += abs(double(H->p[j][i])) * abs(double(solution[i]));
         if (size > 1e18) break;
         for (size_t i = 0; i < j; ++i) rest -= H->p[j][i] * solution[i];
-        impossible = rest % H->p[j][j] != 0;
-        if (impossible) break;
+        out = rest % H->p[j][j] == 0;
         solution.push_back(rest / H->p[j][j]);
     }
     Matrix_Free(H);
-    return impossible;
+    return !out || solution.size() == r;
 }
 
 
 // PolyLib keeps its state in global variables.
 static mutex polylibAccess;
+
+// This function is missing in its headers. The first argument selects the errors that it prints.
+extern "C" void linear_initialize_exception_stack(unsigned int, exception_callback_t, exception_callback_t);
 
 // The only errors that say nothing about other requests
 static const char *const dimensionTooLarge = "ERROR: Cohomology dimension exceeds the 64-bit range.";
@@ -287,7 +288,13 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
                              const i32vec64 &divisor, bool equivariant, uint64_t &out, string &error)
 {
     lock_guard<mutex> lock(polylibAccess);
-    if (HasNoIntegerSolution(id, divisor, equivariant))
+    // Overflow has its own error message below. PolyLib would print its functions and source files.
+    static bool initialized = false;
+    if (!initialized) linear_initialize_exception_stack(0, nullptr, nullptr);
+    initialized = true;
+    bool solvable;
+    const bool decided = HasIntegerSolution(id, divisor, equivariant, solvable);
+    if (decided && !solvable)
     {
         out = 0;
         return true;
@@ -366,7 +373,7 @@ static bool CountWithPolyLib(const CInternalData &id, uint64_t support,
     }
     if (!e)
     {
-        error = "WARNING: Counting of the rationals erroneous - is your input geometry valid?";
+        error = decided ? "ERROR: Counting of the rationals failed - is your input geometry valid?" : chargesTooLarge;
         return false;
     }
 
@@ -626,7 +633,8 @@ bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsLi
             }
             if (markTooLarge && (messages[i].error == dimensionTooLarge || messages[i].error == chargesTooLarge))
             {
-                out_cohomologies[i].CohomologyDims.assign(id.GetDimension() + 1, UINT64_MAX);
+                const uint64_t mark = messages[i].error == chargesTooLarge ? uint64_t(chargesAreTooLarge) : UINT64_MAX;
+                out_cohomologies[i].CohomologyDims.assign(id.GetDimension() + 1, mark);
                 success = true;
             }
 

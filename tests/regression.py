@@ -234,20 +234,21 @@ ambientcohom O(0,0);
         self.assertRegex(result.stdout, r"dim H\^i.*= \(\s*1,\s*0,\s*0\s*\)")
 
     def test_polylib_overflow(self):
-        # P^1 with two chains of coordinates that are solved for one after the
-        # other. Their exponents c = f reach 8.75 * 10**14, and only a + b = 2
-        # leaves a choice. The uncaught PolyLib exception used to abort the
-        # program instead of giving an error or the answer (3, 0).
+        # P^1 with two chains of coordinates that never vanish and are solved for
+        # one after the other. Their exponents c = f reach 8.75 * 10**14, and
+        # only a + b = 2 leaves a choice. The uncaught PolyLib exception used to
+        # abort the program instead of giving an error or the answer (3, 0).
         source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in (
             ("a", "1,0,0,0,0,0,0"), ("b", "1,0,0,0,0,0,0"), ("c", "1048576,-1,0,0,0,0,0"),
             ("d", "0,488619,-1,0,0,0,0"), ("e", "0,0,688773,1,0,0,0"), ("f", "-1048576,0,0,0,-1,0,0"),
             ("g", "0,0,0,0,488619,-1,0"), ("h", "0,0,0,0,0,688773,1")))
-        source += "srideal [a*b];\nambientcohom O(2,-169634,-93848,2600,-169634,-93848,2600);\n"
+        source += "srideal [a*b,c,d,e,f,g,h];\nambientcohom O(2,-169634,-93848,2600,-169634,-93848,2600);\n"
         # The jump out of PolyLib leaks its memory. No other test may leak.
         result = self.invoke(source, "--integrated", "--nomonomfile", leaks=True)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
+        self.assertEqual(result.stdout, '{False,"Could not compute the cohomology"}')
         self.assertIn("ERROR: Arithmetic overflow while counting the rationals.", result.stderr)
+        self.assertNotIn("exception", result.stderr)
 
     def simplex(self, *weights):
         names = [f"x{i:02d}" for i in range(len(weights))]
@@ -502,26 +503,50 @@ ambientcohom O(0,0);
         self.assertEqual([list(map(int, row.split(","))) for row in found], expected)
 
     def test_threads_after_an_error(self):
-        # This is not a complete fan, so that all requests but the first one fail
-        # the duality check. The first of them decides about the message.
-        source = "vertex a | GLSM: (1,0);\nvertex b | GLSM: (1,1);\nvertex c | GLSM: (0,1);\nsrideal [b*c];\n"
-        source += "ambientcohom O(-1,-1);\n" + "".join(f"ambientcohom O({d},0);\n" for d in range(2, 40))
+        # The product of P^1 and a plane without the point y=z=0 has groups of infinite
+        # dimension, except for the first request. The next one decides about the message.
+        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("xyzuv", ("1,0", "1,0", "1,0", "0,1", "0,1")))
+        source += "srideal [y*z,u*v];\nambientcohom O(1,-1);\nambientcohom O(1,-3);\n"
+        source += "".join(f"ambientcohom O({d},2);\n" for d in range(2, 40))
         listing = self.invoke(source, "--nomonomfile", "--verbose2").stdout
-        self.assertEqual(listing.count("by projection"), 4, listing)
         for threads in (1, 8):
             result = self.invoke(source, "--nomonomfile", "--integrated", f"--threads={threads}")
             self.assertEqual(result.returncode, 1)
-            self.assertEqual(result.stdout, '{False,"Internal error while computing the cohomology"}')
+            self.assertEqual(result.stdout, '{False,"Could not compute the cohomology"}')
             self.assertEqual(result.stderr.count("ERROR:"), 1, result.stderr)
-            self.assertIn("ERROR: Serre duality check failed for H^i(A; O(   2,   0 ))", result.stderr)
+            self.assertIn("ERROR: Infinitely many rational functions with denominator u*v*y*z", result.stderr)
             result = self.invoke(source, "--nomonomfile", "--verbose2", f"--threads={threads}")
             self.assertEqual(result.stdout, listing)
 
-    def test_ideal_exceeds_dimension(self):
-        source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcd", ("1,0,0", "1,0,1", "0,1,0", "0,1,1")))
-        result = self.invoke(source + "srideal [a*b,c*d];\nambientcohom O(0,0,0);\n", "--integrated", "--nomonomfile")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("does not fit the dimension", result.stderr)
+    def test_impossible_ideals(self):
+        # These gave wrong numbers before v0.50. The third one is a surface in which the coordinate c does
+        # not belong to an edge of the cone of a, b and c.
+        for charges, ideal in (("1,0,0 1,0,1 0,1,0 0,1,1", "a*b,c*d"), ("1,0 1,0 0,1 0,1", "a*b"),
+                               ("1,0 1,0 0,1 1,1", "a*b*d,c*d"), ("1 1", ""), ("1,0 1,0 1,1 0,1", "a*b")):
+            with self.subTest(charges=charges, ideal=ideal):
+                source = "".join(f"vertex {v} | GLSM: ({q});\n" for v, q in zip("abcd", charges.split()))
+                zero = ",".join("0" for _ in charges.split()[0].split(","))
+                for request in (f"ambientcohom O({zero});", "cohom Tangent;"):
+                    result = self.invoke(source + f"srideal [{ideal}];\n" + request, "--integrated", "--nomonomfile")
+                    self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid input data"}'))
+                    self.assertRegex(result.stderr, "ERROR: The Stanley-Reisner ideal does not belong to a toric variety with these GLSM "
+                                                    "charges. The ideal allows the coordinates .* to vanish together.")
+
+    def test_fan_that_is_not_simplicial(self):
+        # The rays (+-1,+-1,+-1) and the six faces of a cube. Line bundles are possible there.
+        charges = "-1,0,0,1,1 1,0,0,0,0 0,1,0,0,0 -1,0,1,1,0 0,0,1,0,0 -1,1,0,1,0 0,0,0,1,0 0,0,0,0,1"
+        source = "".join(f"vertex v{i} | GLSM: ({q});\n" for i, q in enumerate(charges.split()))
+        source += "srideal [v0*v7,v1*v6,v2*v5,v3*v4,v0*v3*v5,v0*v3*v6,v0*v5*v6,v1*v2*v4,v1*v2*v7,v1*v4*v7,v2*v4*v7,v3*v5*v6];\n"
+        self.assertTrue(self.compute(source + "ambientcohom O(0,0,0,0,0);", "--integrated", "--nomonomfile").stdout.startswith("{True,{{1,0,0,0},"))
+        warnings = self.warnings(source + "cohom O(0,0,0,0,0);")
+        self.assertRegex(warnings, "^WARNING: The charges and the Stanley-Reisner ideal do not describe a complete simplicial fan. The ideal "
+                                   r"allows 4 coordinates to vanish together \(v., v., v., v.\), but the dimension is only 3. The results can be "
+                                   "wrong if this is not intended.$")
+        note = "This assumes that the ideal belongs to a complete fan, which was not completely checked"
+        self.assertEqual(self.bundles(source, "O(0,0,0,0,0)")[0][1:], [["1", "0", "0", "0"], [], note])
+        # Serre duality does not hold for all classes on such a space, so that this is without --checkserre.
+        result = subprocess.run([str(EXE), "--integrated", "--in=" + source + "cohom Tangent;"], capture_output=True, encoding="utf-8", timeout=300)
+        self.assertIn('{False,"The charges and the Stanley-Reisner ideal do not describe a complete simplicial fan."}', result.stdout)
 
     def test_verbose_lists(self):
         source = (BIN / "dP3.in").read_text().split("ambientcohom O(")[0] + "ambientcohom O(-5,-1,-1,-1);\n"
@@ -614,8 +639,7 @@ ambientcohom O(0,0);
                 self.assertIn("{%d,0,0}" % ((d + 1) * (d + 2) // 2), result.stdout)
 
     def test_dependent_charges(self):
-        # No permutation gives PolyLib two independent pivots. An assertion
-        # for equations 0 = 0 used to abort the program for the second case.
+        # An assertion in PolyLib used to abort the program for the second case.
         for q in ("1, 1", "1, 0"):
             with self.subTest(charges=q):
                 result = self.invoke(f"""
@@ -627,8 +651,8 @@ srideal [a*c, b*d];
 ambientcohom O(0,0);
 """, "--integrated", "--nomonomfile")
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn("is your input geometry valid?", result.stderr)
-                self.assertTrue(result.stdout.startswith("{False,"), result.stdout)
+                self.assertIn("ERROR: The GLSM charges are linearly dependent.", result.stderr)
+                self.assertEqual(result.stdout, '{False,"Invalid input data"}')
 
     def test_too_many_charges(self):
         source = """
@@ -765,10 +789,169 @@ ambientcohom O(0,0,0);
                                   result.stderr)
 
     def test_help(self):
-        for options, status in ((["--help"], 0), (["-?"], 0), ([], 1)):
+        for options, status in ((["--help"], 0), (["-?"], 0), (["--integrated", "--help"], 0), ([], 1)):
             result = subprocess.run([str(EXE), *options], capture_output=True, text=True)
             self.assertEqual(result.returncode, status, options)
             self.assertIn("--threads=N", result.stderr)
+
+    PLANE = "vertex x | GLSM: (1); vertex y | GLSM: (1); vertex z | GLSM: (1); srideal [x*y*z];\n"
+
+    def run_file(self, contents, *options):
+        self.input.write_bytes(contents if isinstance(contents, bytes) else contents.encode())
+        return subprocess.run([str(EXE), "--integrated", "--nomonomfile", *options], cwd=self.input.parent, capture_output=True,
+                              encoding="utf-8", timeout=300)
+
+    def test_kinds_of_input_files(self):
+        first, second = "{{3,0,0},{{0,1*1}}}", "{{6,0,0},{{0,1*1}}}"
+        text = self.PLANE + "ambientcohom O(1);\n"
+        for contents, options, expected in (
+            (b"\xef\xbb\xbf" + text.encode(), [], [first]),
+            # Comments end at each kind of line break.
+            (self.PLANE + "% one\rambientcohom O(1); % two\r\n% three\nambientcohom O(2);", [], [first, second]),
+            (text, ["--in=% comment\nambientcohom O(2); % comment"], [first, second]),
+            (text + "\n" * 9997, [], [first]),
+        ):
+            with self.subTest(contents=contents[:100], options=options):
+                result = self.run_file(contents, *options, self.input.name)
+                self.assertEqual(result.stdout, "{True," + ",".join(expected) + "}", result.stderr)
+        for contents, options, message in (
+            (text.encode("utf-16"), [], "is in the format UTF-16"),
+            (text.encode() + b"\0\nambientcohom O(2);\n", [], "contains zero bytes"),
+            (text + "\n" * 9998, [], "has 10000 lines or more"),
+            # The appended text is not a part of the last word.
+            (self.PLANE + "cohom Tangent", ["--in=ambientcohom O(1);"], "Syntax error in input file, command no. 5:\nambientcohom O("),
+            (self.PLANE + "picardgen H\nambientcohom O(1);", [], "Syntax error in input file, command no. 5:"),
+        ):
+            with self.subTest(message=message):
+                result = self.run_file(contents, *options, self.input.name)
+                self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid input data"}'))
+                self.assertIn(message, result.stderr)
+
+    def test_names_of_input_files(self):
+        text = self.PLANE + "ambientcohom O(1);"
+        # A missing file is an error even if the option --in contains everything.
+        for arguments, message in ((["--in=" + text, "other"], "Could not open file 'other' or 'other.in'."),
+                                   (["--in=" + text, "-integrated"], "Could not open file '-integrated'"),
+                                   ([self.input.name, "--checkserre"], "The input file 'case.in' has to be the last argument"),
+                                   ([], "No input file specified.")):
+            with self.subTest(arguments=arguments):
+                result = self.run_file(text, *arguments)
+                self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid command line parameters"}'))
+                self.assertIn(message, result.stderr)
+        # A directory has the name without '.in'.
+        self.input.with_name("case").mkdir()
+        self.assertEqual(self.run_file(text, "case").stdout, "{True,{{3,0,0},{{0,1*1}}}}")
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "needs a full device")
+    def test_failed_output(self):
+        with open("/dev/full", "wb") as full:
+            result = subprocess.run([str(EXE), "--nomonomfile", str(BIN / "CP2.in")], stdout=full, stderr=subprocess.PIPE, encoding="utf-8",
+                                    timeout=300)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("ERROR: Could not write the results to the standard output.", result.stderr)
+
+    def test_messages(self):
+        # Error messages that no other test needs. Each text follows a complete geometry.
+        line = "vertex a | GLSM: (1); vertex b | GLSM: (1); srideal [a*b];"
+        product = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abcd", ("1,0", "1,0", "0,1", "0,1"))) + "srideal [a*b,c*d];"
+        points = "".join(f"vertex p{i} | GLSM: (1);" for i in range(64))
+        for text, options, message in (
+            ("vertex a | PIC: H | PIC: H | GLSM: (1);", [], "Double usage of the identifier PIC."),
+            ("vertex a = (1,0);", [], "The coordinate 'a' has no GLSM charges."),
+            ("vertex x_1 | GLSM: (1);", [], "The name 'x' is followed by '_'. The names of coordinates consist of letters and digits."),
+            ("vertex a | GLSM: ();", [], "Syntax error in input file, command no. 1:"),
+            ("vertex a | GLSM: (1); vertex b | GLSM: (1,1);", [], "Unequal number of GLSM charges: 2 instead of 1."),
+            (line + "ambientcohom O(1,2);", [], "Unequal number of GLSM charges: 2 instead of 1."),
+            ("vertex a | GLSM: (2000000);", [], "The charge value 2000000 is out of allowed range -1048576..1048576."),
+            (self.PLANE + "monad [(1),(1),(-2000000)],[(2)],0;", [], "The charge value -2000000 is out of allowed range"),
+            (line.replace("a*b", "*".join("a" * 64)), [], "Only a product of up to 63 coordinates is supported"),
+            (self.PLANE + "monad [(1),(1),(1)],[(2)],2; cohom Monad;", [], "The rank 3-1-2 of the monad bundle is not positive."),
+            (self.PLANE + "monad [(1),(1),(1)],[],-1; cohom Monad;", [], "The number of trivial line bundles in the monad is negative."),
+            (self.PLANE + "action 0 (1,1,1);", [], "The order 0 of the action is out of the allowed range 1..10000."),
+            (self.PLANE + "action 2 (0,0,1); action 3 (0,1); equivariantcohom O(1);", [],
+             "The first list of action no. 2 has 2 numbers, but there are 3 coordinates."),
+            (self.PLANE + "action 3 (0,1,2), (1); equivariantcohom O(1);", [],
+             "The second list of action no. 1 has 1 numbers, but there are 0 equations."),
+            (self.PLANE + "action 101 (0,1,2); action 100 (0,1,2); equivariantcohom O(1);", [], "At most 10000 characters"),
+            (self.PLANE + "equivariantcohom O(1);", [], "The command 'equivariantcohom' needs an 'action' command"),
+            (self.PLANE + "cohom EndMonad;", [], "The bundle 'EndMonad' needs a 'monad' command."),
+            (self.PLANE + "subvariety [(1),(1),(1)]; cohom O(1);", [], "The subvariety has more equations than the dimension"),
+            (self.PLANE + "cohom Lambda10Tangent;", [], "Unknown bundle 'Lambda10Tangent'."),
+            (self.PLANE + "cohom tangent;", [], "Unknown bundle 'tangent'."),
+            (line + "monomialfile on; ambientcohom O(1);", [], "Could not recognize option 'on'."),
+            (line + "srideal [a*b];", [], "Multiple 'srideal' commands are forbidden."),
+            (line + "monomialfile off; monomialfile off;", [], "Multiple 'monomialfile' commands are forbidden."),
+            (points, [], "only up to 63 vertices are supported"),
+            (self.PLANE + "ambientcohom O(1);", ["--maxverts=2"], "Maximum allowed number of 2 coordinates exceeded."),
+            (product + "ambientcohom O(1,1);", ["--maxsrgens=1"], "Maximum allowed number of 1 SR generators exceeded."),
+        ):
+            with self.subTest(text=text[-80:]):
+                result = self.invoke(text, "--integrated", *options)
+                self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid input data"}'))
+                self.assertIn("ERROR: ", result.stderr)
+                self.assertIn(message, result.stderr)
+        # The result does not depend on this file.
+        result = self.compute(line + 'monomialfile "missing/x.monoms"; ambientcohom O(1);', "--integrated")
+        self.assertEqual(result.stdout, "{True,{{2,0},{{0,1*1}}}}")
+        self.assertIn("ERROR: Could not open the monomial file 'missing/x.monoms' for writing.", result.stderr)
+        output = self.compute(line + "ambientcohom O(1);", "--showbits", "--verbose6", "--showtime").stdout
+        self.assertRegex(output, r"coord  1:    a  \|    1     \|    01")
+        self.assertIn("Application run took", output)
+
+    def test_large_charges_of_a_product(self):
+        # The projection does not work for these charges, and the actions need PolyLib then.
+        source = "".join(f"vertex x{i} | GLSM: ({q});" for i, q in enumerate(("1,50000", "1,50000", "50000,1", "50000,1")))
+        source += "srideal [x0*x1,x2*x3];"
+        self.assertEqual(self.characters(source + "action 3 (0,1,0,2); equivariantcohom O(100003,150002);"), [[4, 0, 0]] * 3)
+        self.assertRegex(self.warnings(source + "cohom O(0,0);"), "^$|because the numbers are too large")
+        error = "Arithmetic overflow: the GLSM charges are too large to count the monomials for O(0,0) on the ambient space."
+        output = self.invoke(source + "action 3 (0,1,0,2); action 2 (0,1,1,1); equivariantcohom O(0,0);", "--integrated", leaks=True).stdout
+        self.assertEqual(output.count(error), 6, output)
+
+    def test_failed_calculations_keep_the_range(self):
+        # The numbers for the maps are too large, but those for the exact sequences are not.
+        source = self.projective_spaces(10) + f"monad [(-300),{','.join(['(1)'] * 14)}],[(300)],0;\n"
+        before, after = self.bundles(source, "Monad", "Monad generic")
+        self.assertEqual(after[:3], before)
+        self.assertRegex(after[3], "^The numbers are too large for the calculation for general equations: ")
+        for source, request, note in (
+            (self.projective_spaces(4) + "subvariety [(40)];\n", "EndTangent", "a line bundle with a cohomology group of dimension 135751"),
+            (self.projective_spaces(2) + f"monad [{','.join(['(1)'] * 230)}],[(5)],0;\n", "EndMonad", "The bundle has too many parts"),
+        ):
+            with self.subTest(request=request):
+                self.assertIn(note, self.bundles(source, request + " generic")[0][3])
+
+    def test_checks_of_a_monad_that_overflow(self):
+        # Twenty polynomials always have a common zero on this space.
+        source = self.projective_spaces(34) + f"monad [{','.join(['(-20)'] * 20)}],[(15)],0;\n"
+        self.assertEqual(self.bundles(source, "Monad")[0][3], "This assumes that the bundle exists, which was not completely checked")
+        warnings = self.warnings(source + "cohom Monad;")
+        self.assertRegex(warnings, "did not check that the map to the line bundles of the second list .* because the dimensions for O")
+        self.assertRegex(warnings, "did not check the exterior powers of the monad, because the dimensions for O")
+
+    def test_simple_bundles(self):
+        # The tangent bundle of a product is not simple, which only the calculation notices.
+        source = self.projective_spaces(1, 1)
+        results = self.bundles(source, "EndTangent simple", "EndTangent simple generic", "EndTangent generic")
+        self.assertEqual(results[0][1:], [["1", "5", "0"], [], "This assumes that the bundle is simple, which was not completely checked"])
+        self.assertEqual(results[1][1], ["False", "The bundle is not simple."])
+        self.assertEqual(results[2][1], ["2", "6", "0"])
+        source = self.projective_spaces(4) + "subvariety [(5)];\n"
+        self.assertEqual(self.bundles(source, "EndTangent simple generic")[0], ["EndTangent", ["1", "224", "224", "1"], [], self.GENERAL])
+
+    def test_orbifolds(self):
+        def geometry(*charges):
+            return "".join(f"vertex x{i} | GLSM: ({q});" for i, q in enumerate(charges)) + f"srideal [{'*'.join(f'x{i}' for i in range(len(charges)))}];"
+
+        # A curve of genus two through the singular point has h^1(T) = 3 as a variety and 4 as an orbifold.
+        curve = geometry(1, 1, 2) + "subvariety [(5)];"
+        note = "This is an orbifold with a group that fixes a divisor"
+        self.assertEqual(self.bundles(curve, "Tangent")[0][1:], [["0", "4"], [], note])
+        self.assertIn("S contains a divisor of such points at x0=x1=0", self.warnings(curve + "cohom Tangent;"))
+        # The whole surface S consists of singular points of the ambient space, but it is a usual plane.
+        plane = geometry(1, 2, 2, 2) + "subvariety [(1)];"
+        self.assertEqual(self.bundles(plane, "Tangent")[0][1:], [["8", "0", "0"], []])
+        self.assertEqual(self.warnings(plane + "cohom Tangent;"), "")
 
     def test_integrated_reply_to_invalid_options(self):
         # Other programs may read the reply without checking the exit code.
@@ -831,8 +1014,7 @@ ambientcohom O(0,0,0);
                 # All of these contain the curve y=0, which does not meet the rest.
                 (surface + "subvariety [(-1,2)]; cohom Tangent;", None),
                 (surface + "subvariety [(-2,2)]; cohom Tangent;", "S is singular at y=0 for all"),
-                # Line bundles do not need a smooth S.
-                (surface + "subvariety [(-2,2)]; cohom O(0,0);", None),
+                (surface + "subvariety [(-2,2)]; cohom O(0,0);", "S is singular at y=0 .* The results for line bundles and monads are"),
                 (surface + "subvariety [(-1,1),(-1,2)]; cohom O(0,0);", "is not a complete intersection .* at y=0 "),
                 (product + "subvariety [(1,0),(1,0)]; cohom O(0,0);", "S is empty"),
                 (product + "subvariety [(1,1),(1,1)]; cohom Tangent;", None),
@@ -862,11 +1044,11 @@ ambientcohom O(0,0,0);
         self.assertIn('{"O(0,0)",{False,"The equations do not define a complete intersection."}}', result.stdout)
 
         # There is no such polynomial. Only the requests that need it fail.
-        error = "There is no polynomial with the charges and characters of an equation of the subvariety."
+        error = "There is no polynomial with the charges and characters of an equation of the subvariety: O(3)."
         results = self.bundles(plane + "subvariety [(3)]; action 5 (0,0,0), (1); equivariantcohom O(1); cohom O(1);")
         self.assertEqual([x[1] for x in results], [["False", error]] * 5 + [["3", "0"]])
         output = self.compute(product + "subvariety [(1,-1)]; ambientcohom O(1,1); cohom Tangent;", "--integrated", "--nomonomfile").stdout
-        error = "There is no polynomial with the charges of an equation of the subvariety."
+        error = "There is no polynomial with the charges of an equation of the subvariety: O(1,-1)."
         self.assertEqual(output, '{True,{{6,0,0,0},{{0,1*1}}},{"Tangent",{False,"%s"}}}' % error)
 
         # Both conics with this character contain the line x02=0, but general ones meet in four points.
@@ -935,6 +1117,7 @@ ambientcohom O(0,0,0);
         source += "monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 1;"
         output = self.compute(source + "cohom Lambda2Monad; cohom DualMonad; cohom Lambda2Monad(1,0); cohom DualMonad(1,0);"
                               "cohom Lambda3Monad; cohom O(0,0);", "--integrated", "--nomonomfile").stdout
+        output = output.replace(',"This assumes that the bundle exists, which was not completely checked"', "")
         values = re.findall(r'",(\{.*?\},\{.*?\})\}(?:,\{"|\}$)', output)
         self.assertEqual(len(values), 6, output)
         self.assertEqual(values[::2], values[1::2])
@@ -1087,10 +1270,6 @@ ambientcohom O(0,0,0);
                        self.projective_spaces(1, 1) + "subvariety [(0,2)]; monad [(0,1),(3,1)],[(2,1)],0;\n"):
             for request in ("Monad", "DualMonad", "EndMonad"):
                 self.assertRegex(self.bundles(source, request)[0][1][1], "^The exact sequences have no solution")
-        # The second pair of coordinates is missing in the ideal. The option --checkserre would notice this.
-        source = self.projective_spaces(1, 1).replace(",v1x0*v1x1", "") + "cohom Tangent;"
-        result = subprocess.run([str(EXE), "--integrated", "--in=" + source], capture_output=True, encoding="utf-8", timeout=300)
-        self.assertIn("no solution. Either the charges and the Stanley-Reisner ideal do not describe a complete fan", result.stdout)
 
     def test_general_maps_that_are_not_polynomials(self):
         # O(-1,3) has two sections on S, but there is no polynomial of this degree.
@@ -1118,18 +1297,25 @@ ambientcohom O(0,0,0);
                          [[str(n), str(n), "0", "0", "0"] for n in (3 + 8 + 1, 24 + 3 + 10 + 8, 30 + 24 + 10)])
 
     def test_unchecked_geometry_for_general_equations(self):
-        # The program does not check these charges, but they lead to a usual quartic.
+        # The charges only have to be a basis of some lattice. This is a usual quartic.
         source = self.simplex(2, 2, 2, 2) + "subvariety [(8)];\n"
-        note = ". This assumes that S is a smooth complete intersection, which was not completely checked"
-        self.assertEqual(self.bundles(source, "EndTangent generic")[0][3], self.GENERAL + note)
-        # The remark is also necessary if the exact sequences alone fix all numbers.
-        self.assertEqual(self.bundles(source, "Cotangent generic")[0], ["Cotangent", ["0", "20", "0"], [], note[2:]])
+        self.assertEqual(self.bundles(source, "EndTangent generic")[0], ["EndTangent", ["1", "90", "1"], [], self.GENERAL])
+        self.assertEqual(self.warnings(source + "cohom Cotangent;"), "")
+        # The double curve e=0, with a factor of two in the charges
+        source = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abce", ("2,0", "2,0", "0,2", "-4,2")))
+        self.assertEqual(self.bundles(source + "srideal [a*b,c*e]; subvariety [(-8,4)];\n", "HodgeDiamond")[0][1],
+                         ["False", "S is singular for all equations with these charges."])
+        # There are too many monomials for the check. With fewer of them, S would also be singular.
+        source = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abce", ("1,0", "1,0", "0,1", "-3,1")))
+        note = "This assumes that S is a smooth complete intersection, which was not completely checked"
+        results = self.bundles(source + "srideal [a*b,c*e]; subvariety [(-1,4000)];\n", "HodgeDiamond", "O(0,0)")
+        self.assertEqual([x[3] for x in results], [note, note.replace("smooth ", "")])
         # The program does not check maps to so many different line bundles.
         source = self.projective_spaces(1, 1) + "monad [%s],[%s],0;\n" % (
             ",".join(f"(0,{i})" for i in range(36)), ",".join(f"(1,{i})" for i in range(40, 73)))
         note = "This assumes that the bundle exists, which was not completely checked"
         results = self.bundles(source, "DualMonad", "DualMonad generic")
-        self.assertEqual(results, [["DualMonad", ["1", "595", "0"], []], ["DualMonad", ["1", "595", "0"], [], note]])
+        self.assertEqual(results, [["DualMonad", ["1", "595", "0"], [], note]] * 2)
         self.assertIn("did not check that the map to the line bundles of the second list can have the full rank everywhere on S, "
                       "because there are too many different charges.", self.warnings(source + "cohom DualMonad;"))
         # The invariant cubics are singular, but other cubics are not.
@@ -1159,7 +1345,7 @@ ambientcohom O(0,0,0);
         # The first bundle has more than 2^64 sections.
         results = self.bundles(self.projective_spaces(34), "O(34)", "O(1)", "Tangent(-1)")
         self.assertEqual([x[1] for x in results], [
-            ["False", "Arithmetic overflow: the numbers for a line bundle on the ambient space are too large."],
+            ["False", "Arithmetic overflow: the dimensions for O(34) on the ambient space are too large."],
             ["35"] + ["0"] * 34, ["35"] + ["0"] * 34])
 
     def test_relations_that_need_too_much(self):
@@ -1221,11 +1407,12 @@ ambientcohom O(0,0,0);
         self.assertEqual(after, before + [note])
 
     def test_supplied_bundles(self):
+        note = '"This assumes that the bundle exists, which was not completely checked"'
         for name, expected in (
             ("Quintic", '{{0,0,0,0,0},{}},{{15,0,0,0,0},{{0,1*1}}},{"O(2)",{15,0,0,0},{}},{"Tangent",{0,101,1,0},{}},'
                         '{"HodgeDiamond",{{1,0,0,1},{0,1,101,0},{0,101,1,0},{1,0,0,1}},{}}'),
-            ("WCP111113", '{"O(2,8)",{487,0,0,0},{}},{"Tangent",{0,86,2,0},{}},{"Monad",{0,101,1,0},{}},'
-                          '{"DualMonad",{0,1,101,0},{}},{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}}}'),
+            ("WCP111113", '{"O(2,8)",{487,0,0,0},{}},{"Tangent",{0,86,2,0},{}},{"Monad",{0,101,1,0},{},%s},'
+                          '{"DualMonad",{0,1,101,0},{},%s},{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}},%s}' % ((note,) * 3)),
             ("Fourfold", '{"HodgeDiamond",{{1,0,0,0,1},{0,5,0,1115,0},{0,0,4524,0,0},{0,1115,0,5,0},{1,0,0,0,1}},{}}'),
         ):
             with self.subTest(name=name):

@@ -3,6 +3,7 @@
 #include "koszul.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <sstream>
@@ -17,6 +18,7 @@ static const char *const noSolution =
     "The exact sequences have no solution. Either the charges and the Stanley-Reisner ideal do not describe a complete fan, or the "
     "equations do not define a complete intersection, or it is singular, or the bundle does not exist.";
 
+static const char *const tooManyLineBundles = "too many line bundles";
 static const char *const noMemory = "There is not enough memory for this calculation.";
 
 // For tests that a request does not need itself
@@ -29,7 +31,7 @@ uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
     uint64_t out = 1;
     for (uint64_t i = 1; i <= k; ++i)
     {
-        if (out > UINT64_MAX / (r + i)) throw overflow_error("too many line bundles");
+        if (out > UINT64_MAX / (r + i)) throw overflow_error(tooManyLineBundles);
         out = out * (r + i - 1) / i;
     }
     return out;
@@ -46,14 +48,14 @@ CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool sy
             // For the symmetric power, powers[j] already contains this bundle.
             const size_t j = symmetric ? i : k - 1 - i;
             steps += 1 + powers[j].size();
-            if (steps > maxSteps) throw overflow_error("too many line bundles");
+            if (steps > maxSteps) throw overflow_error(tooManyLineBundles);
             for (const auto &entry : Twists(powers[j]))
             {
                 uint64_t &number = powers[j+1][Combine(entry.first, bundle, 1)];
-                if (entry.second > uint64_t(INT64_MAX) - number) throw overflow_error("too many line bundles");
+                if (entry.second > uint64_t(INT64_MAX) - number) throw overflow_error(tooManyLineBundles);
                 number += entry.second;
             }
-            if (powers[j+1].size() > limit) throw overflow_error("too many line bundles");
+            if (powers[j+1].size() > limit) throw overflow_error(tooManyLineBundles);
         }
     return powers[k];
 }
@@ -103,8 +105,23 @@ Cohomology CKoszul::Times(uint64_t factor, const Cohomology &a)
 
 void CKoszul::AddTo(Cohomology &sum, const Cohomology &a, uint64_t factor)
 {
-    if (factor > uint64_t(INT64_MAX)) throw overflow_error("too many line bundles");
+    if (factor > uint64_t(INT64_MAX)) throw overflow_error(tooManyLineBundles);
     for (size_t i = 0; i < sum.size(); ++i) sum[i].Add(a[i], int64_t(factor));
+}
+
+int64_t CKoszul::Largest(const Charges &charges) const
+{
+    int64_t out = 0;
+    for (size_t j = 0; j < id.GetNumGLSMch(); ++j) out = max(out, abs(int64_t(charges[j])));
+    return out;
+}
+
+// The characters of an action are left out.
+string CKoszul::LineBundleName(const Charges &charges) const
+{
+    string out;
+    for (size_t j = 0; j < id.GetNumGLSMch(); ++j) out += (j ? "," : "O(") + to_string(charges[j]);
+    return out + ")";
 }
 
 Cohomology CKoszul::OnX(const Twists &twists)
@@ -112,16 +129,22 @@ Cohomology CKoszul::OnX(const Twists &twists)
     Cohomology out(dimX + 1);
     for (const auto &entry : twists)
         if (ambient.collecting)
+        {
             ambient.needed.insert(entry.first);
+            if (maxKnown == SIZE_MAX) ambient.largest = max(ambient.largest, Largest(entry.first));
+        }
         else
         {
             const auto it = ambient.known.find(entry.first);
-            if (it == ambient.known.end()) throw overflow_error("too many line bundles");    // not collected behind a limit
+            if (it == ambient.known.end()) throw overflow_error(tooManyLineBundles);    // not collected behind a limit
             const auto &dimensions = it->second;
             for (size_t i = 0; i <= dimX; ++i)
             {
+                if (dimensions[i] == CRationals::chargesAreTooLarge)
+                    throw overflow_error("the GLSM charges are too large to count the monomials for " + LineBundleName(entry.first) +
+                                         " on the ambient space");
                 if (dimensions[i] > uint64_t(INT64_MAX))
-                    throw overflow_error("the numbers for a line bundle on the ambient space are too large");
+                    throw overflow_error("the dimensions for " + LineBundleName(entry.first) + " on the ambient space are too large");
                 out[i].Add(LinearForm(int64_t(dimensions[i])), int64_t(entry.second));
             }
         }
@@ -167,18 +190,22 @@ void CKoszul::RequireEqual(const Cohomology &a, const Cohomology &b)
 void CKoszul::Optional(const function<void()> &relation)
 {
     const size_t oldSteps = maxSteps, oldKnown = maxKnown;
-    maxSteps = min<size_t>(maxSteps, steps + 1000000);
-    maxKnown = min<size_t>(maxKnown, known.size() + 100000);
+    maxSteps = min<size_t>(maxSteps, steps + (thorough ? 50000000 : 1000000));
+    maxKnown = min<size_t>(maxKnown, known.size() + (thorough ? 400000 : 50000));
     const size_t number = order.size();
     set<Charges> needed;
     swap(needed, ambient.needed);
     try
     {
         relation();
+        // It takes long to count the monomials of a very high degree.
+        for (const auto &charges : ambient.needed)
+            if (Largest(charges) > max<int64_t>(100, 4 * ambient.largest)) throw overflow_error(tooManyLineBundles);
         needed.insert(ambient.needed.begin(), ambient.needed.end());
     }
-    catch (const overflow_error &)
+    catch (const overflow_error &e)
     {
+        incomplete = incomplete || e.what() == string(tooManyLineBundles);
         // Its line bundles are not needed then. Some of them can take a long time.
         for (; ambient.collecting && order.size() > number; order.pop_back()) known.erase(order.back());
     }
@@ -192,7 +219,7 @@ const Cohomology &CKoszul::Get(Kind kind, const Charges &twist, size_t power)
     const Key key(kind, power, twist);
     const auto it = known.find(key);
     if (it != known.end()) return it->second;
-    if (known.size() >= maxKnown) throw overflow_error("too many line bundles");
+    if (known.size() >= maxKnown) throw overflow_error(tooManyLineBundles);
     const Cohomology value = Compute(kind, twist, power);
     known[key] = value;
     order.push_back(key);
@@ -339,7 +366,7 @@ void CKoszul::CheckMonad()
     others.insert(others.end(), minusM.begin(), minusM.end());
     const auto euler = [&](const Charges &charges)
     {
-        if (++number > 10 * maxLineBundles || known.size() > maxLineBundles) throw overflow_error("too many line bundles");
+        if (++number > 10 * maxLineBundles || known.size() > maxLineBundles) throw overflow_error(tooManyLineBundles);
         LinearForm sum;
         const Cohomology value = Get(LINE, charges);
         for (size_t i = 0; i <= dimS; ++i) sum.Add(value[i], i % 2 ? -1 : 1);
@@ -392,14 +419,14 @@ bool CKoszul::HasOtherSections(const Map &map)
     set<Charges> entries;
     for (const auto &a : set<Charges>(map.from.begin(), map.from.end()))
         for (const auto &b : map.to)
-            if (entries.insert(Combine(b, a, -1)).second && entries.size() > maxLineBundles) throw overflow_error("too many line bundles");
+            if (entries.insert(Combine(b, a, -1)).second && entries.size() > maxLineBundles) throw overflow_error(tooManyLineBundles);
     vector<Twists> products;
     size_t number = 0;
     for (size_t k = 0; k <= equations.size(); ++k)
     {
         products.push_back(Power(equations, k, false));
         number += products[k].size() * entries.size();
-        if (number > maxLineBundles) throw overflow_error("too many line bundles");
+        if (number > maxLineBundles) throw overflow_error(tooManyLineBundles);
     }
     bool out = false;
     for (size_t k = 0; k <= equations.size(); ++k)
@@ -428,16 +455,20 @@ bool CKoszul::CheckMaps(CGeometry &geometry)
                 throw domain_error("There is no bundle for the charges of the monad. No map " + map.name +
                                    " has the full rank everywhere on S.");
             WARN_OUT("No map " << map.name << " with polynomials as entries has the full rank everywhere on S. The results for the "
-                     "monad need entries that are only defined on S.");
+                     "monad need entries that are only defined on S. It is not known whether there are such maps.");
             complete = false;
         }
         catch (const CGeometry::NotChecked &e)
         {
             reason = e.what();
         }
-        catch (const overflow_error &)
+        catch (const overflow_error &e)
         {
-            reason = "this needs too many line bundles";
+            reason = e.what() == string(tooManyLineBundles) ? "this needs too many line bundles" : e.what();
+        }
+        catch (const bad_alloc &)
+        {
+            reason = "there is not enough memory";
         }
         if (reason.empty()) continue;
         WARN_OUT("The program did not check that the map " << map.name << " can have the full rank everywhere on S, because "
@@ -511,9 +542,18 @@ string CKoszul::UseGeneralEquations(const CInternalData::BundleRequest &request,
         {
             return note + (note.empty() ? "" : ". ") + e.what();
         }
-        catch (const overflow_error &)
+        catch (const overflow_error &e)
         {
-            return "The bundle has too many parts for the calculation for general equations.";
+            return e.what() == string(tooManyLineBundles) ? "The bundle has too many parts for the calculation for general equations." :
+                string("The numbers are too large for the calculation for general equations: ") + e.what() + ".";
+        }
+        catch (const bad_alloc &)
+        {
+            return "There is not enough memory for the calculation for general equations.";
+        }
+        catch (const runtime_error &e)
+        {
+            return string("The calculation for general equations failed: ") + e.what() + ".";
         }
         for (size_t i = 0; i <= dimS; ++i) system.RequireZero(rows[p][i] - LinearForm(int64_t(dimensions[i])));
         system.Simplify();
@@ -527,8 +567,14 @@ string CKoszul::UseGeneralEquations(const CInternalData::BundleRequest &request,
     return note;
 }
 
-CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const string &assumption, bool more)
+static void AddSentence(string &text, const string &sentence)
 {
+    text += (text.empty() ? "" : text.back() == '.' ? " " : ". ") + sentence;
+}
+
+CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const vector<string> &remarks, bool more)
+{
+    thorough = more;
     Result result;
     const size_t numCharges = id.GetNumGLSMch();
     const Charges &twist = request.charges;
@@ -563,7 +609,18 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
             const Charges other = Combine(twist, determinant, 1);
             const bool isHodge = count(other.begin(), other.begin() + numCharges, 0) == ptrdiff_t(numCharges);
             if (isTangent && isHodge && power <= rank) HodgeNumbers(max(rank - power, dimS / 2) + 1, other);
-            result.rows.push_back(power > rank ? Cohomology(dimX + 1) : Get(POWER_DUAL, other, rank - power));
+            if (power > rank)
+                result.rows.push_back(Cohomology(dimX + 1));
+            else if (2 * power >= rank)
+                result.rows.push_back(Get(POWER_DUAL, other, rank - power));
+            else
+            {
+                // Large powers have large numbers. By Serre duality, L^p V* has the same dimensions.
+                Cohomology row = Get(POWER_DUAL, Combine(canonical, twist, -1), power);
+                reverse(row.begin(), row.begin() + ptrdiff_t(dimS) + 1);
+                result.rows.push_back(row);
+                Optional([&]() { RequireEqual(row, Get(POWER_DUAL, other, rank - power)); });
+            }
             // The sequences for V itself can fix more unknowns.
             if (power == 1) RequireEqual(result.rows[0], Get(BUNDLE, twist));
             break;
@@ -581,14 +638,11 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
     system.Simplify();
     if (!system.IsConsistent()) throw domain_error(noSolution);
     string note = request.generic ? UseGeneralEquations(request, result.rows, ml) : "";
-    if (!assumption.empty())
-    {
-        if (!note.empty()) note += note.back() == '.' ? " " : ". ";
-        note += "This assumes that " + assumption + ", which was not completely checked";
-    }
+    for (const auto &remark : remarks) AddSentence(note, remark);
     result = Describe(result.rows, result.name);
     result.isDiamond = request.type == CInternalData::HODGE_DIAMOND;
     result.note = note;
+    result.incomplete = incomplete;
     return result;
 }
 
@@ -603,6 +657,7 @@ CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
         LinearForm rest, value;
     };
     vector<Step> steps;
+    vector<LinearForm> forms;    // of the parameters
     Result result;
     result.name = name;
     for (auto &row : rows)
@@ -633,9 +688,11 @@ CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
             steps.push_back(Step{rest.terms.begin()->first, scale * rest, scale * (parameterForm - value)});
             entry = parameterForm;
             result.names[parameter] = "a" + to_string(parameter + 1);
-            result.ranges[parameter] = system.GetRange(form);
+            forms.push_back(form);
         }
     }
+    const vector<LinearSystem::Range> ranges = system.GetRanges(forms);
+    for (size_t i = 0; i < ranges.size(); ++i) result.ranges[i] = ranges[i];
     result.rows = rows;
     return result;
 }
@@ -671,7 +728,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     if (requests.empty()) return true;
     if (!ComputeParts(id, ml, requests, false, out)) return false;
 
-    // Further relations need more line bundles. They are only for the bundles
+    // Some relations need many more line bundles. They are only for the bundles
     // whose dimensions are still open.
     Requests open;
     vector<size_t> places;
@@ -679,10 +736,10 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     {
         const auto &request = requests[i];
         if (out[i].ranges.empty() || request.generic) continue;
-        if (request.type != CInternalData::BUNDLE && request.type != CInternalData::DUAL_BUNDLE) continue;
         const size_t rank = request.tangent ? id.GetDimension() - id.GetEquations().size() :
             id.GetMonadCharges().size() - id.GetMonadConstraints().size() - size_t(id.GetMonadTrivial());
-        if (rank <= 3) continue;    // Get uses all relations
+        const bool plain = request.type == CInternalData::BUNDLE || request.type == CInternalData::DUAL_BUNDLE;
+        if (!out[i].incomplete && (!plain || rank <= 3)) continue;
         open.push_back(request);
         places.push_back(i);
     }
@@ -744,7 +801,7 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         hasMonad = hasMonad || !request.tangent;
         collect([&]()
         {
-            CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, "", more);
+            CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, vector<string>(), more);
         });
     }
     bool canCheckMonad = false;
@@ -808,31 +865,49 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
     }
 
     string monadError;
-    bool mapsChecked = false;
-    try
+    bool monadChecked = false;
+    const auto check = [&](const char *what, const function<void()> &test)
     {
-        if (hasMonad && geometries[0] && geometries[0]->excess == CGeometry::NONE)
+        if (!monadError.empty() || !hasMonad || !geometries[0] || geometries[0]->excess != CGeometry::NONE) return;
+        try
         {
-            CKoszul koszul(id, ambients[0], false, false);
-            mapsChecked = koszul.CheckMaps(*geometries[0]);
-            if (canCheckMonad)
-                koszul.CheckMonad();
-            else
-                WARN_OUT("The program did not check the exterior powers of the monad, because this needs too many line bundles.");
-            CKoszul(id, ambients[0], false, false).CheckSequences();
+            test();
         }
-    }
-    catch (const domain_error &e)
+        catch (const domain_error &e)
+        {
+            monadError = e.what();
+        }
+        catch (const overflow_error &e)
+        {
+            WARN_OUT("The program did not check " << what << " of the monad, because "
+                     << (e.what() == string(tooManyLineBundles) ? "this needs too many line bundles" : e.what()) << ".");
+            monadChecked = false;
+        }
+    };
+    check("the maps", [&]()
     {
-        monadError = e.what();
-    }
-    catch (const overflow_error &) {}          // of the numbers of line bundles, which excludes no bundle
+        // With two maps, it is not known whether their product can be zero.
+        CKoszul koszul(id, ambients[0], false, false);
+        monadChecked = koszul.CheckMaps(*geometries[0]) && koszul.Maps().size() < 2;
+    });
+    check("the exterior powers", [&]()
+    {
+        if (!canCheckMonad) throw overflow_error(tooManyLineBundles);
+        CKoszul(id, ambients[0], false, false).CheckMonad();
+    });
+    check("the exact sequences", [&]() { CKoszul(id, ambients[0], false, false).CheckSequences(); });
 
     const auto run = [&](const CInternalData::BundleRequest &request)
     {
         const string given = request.equivariant ? "charges and characters" : "charges";
         if (!geometries[request.equivariant])
-            throw domain_error("There is no polynomial with the " + given + " of an equation of the subvariety.");
+        {
+            const CKoszul koszul(id, ambients[request.equivariant], true, request.equivariant);
+            string names;
+            for (const auto &equation : koszul.equations)
+                if (!ambients[request.equivariant].known.at(equation)[0]) names += (names.empty() ? "" : ", ") + koszul.LineBundleName(equation);
+            throw domain_error("There is no polynomial with the " + given + " of an equation of the subvariety: " + names + ".");
+        }
         const CGeometry &general = *geometries[request.equivariant];
         // The Koszul complex is not exact without a complete intersection.
         if (general.excess != CGeometry::NONE) throw domain_error("The equations do not define a complete intersection.");
@@ -842,27 +917,63 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         const bool needsSmooth = request.tangent && request.type != CInternalData::LINE_BUNDLE;
         if (needsSmooth && general.singular != CGeometry::NONE)
             throw domain_error("S is singular for all equations with these " + given + ".");
-        string assumption;
-        if (request.generic)
+        if (needsSmooth && !general.notFan.empty())
+            throw domain_error("The charges and the Stanley-Reisner ideal do not describe a complete simplicial fan.");
+
+        // The warnings are not a part of the output, but the numbers need these remarks.
+        vector<string> remarks, assumptions;
+        if (general.empty) remarks.push_back("S is empty");
+        if (needsSmooth && general.singularX != CGeometry::NONE)
+            remarks.push_back(general.reflection != CGeometry::NONE ?
+                              "This is an orbifold with a group that fixes a divisor" : "This is a singular space without a resolution");
+        if (!general.notFan.empty())
+            assumptions.push_back("the ideal belongs to a complete fan");
+        else if (!general.notChecked.empty() && !id.GetEquations().empty())
+            assumptions.push_back(needsSmooth ? "S is a smooth complete intersection" : "S is a complete intersection");
+        else if (!general.notChecked.empty() && needsSmooth)
+            assumptions.push_back("the ambient space is smooth");
+        if (!request.tangent && request.type != CInternalData::LINE_BUNDLE && !monadChecked) assumptions.push_back("the bundle exists");
+        if (request.simple) assumptions.push_back("the bundle is simple");
+        if (!assumptions.empty())
         {
-            if (!general.notChecked.empty() && !id.GetEquations().empty())
-                assumption = needsSmooth ? "S is a smooth complete intersection" : "S is a complete intersection";
-            if (!request.tangent && !mapsChecked)
-                assumption += string(assumption.empty() ? "" : " and ") + "the bundle exists";
+            string list = assumptions[0];
+            for (size_t i = 1; i < assumptions.size(); ++i) list += (i + 1 < assumptions.size() ? ", " : " and ") + assumptions[i];
+            remarks.push_back("This assumes that " + list + ", which was not completely checked");
         }
-        return CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, assumption, more);
+        return CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, remarks, more);
+    };
+    // With general equations, the program can find out itself whether a bundle is simple.
+    const auto runSimple = [&](CInternalData::BundleRequest request)
+    {
+        if (!request.simple || !request.generic) return run(request);
+        request.simple = false;
+        Result result = run(request);
+        if (result.ranges.empty())
+        {
+            const auto &charges = request.charges;
+            const bool invariant = all_of(charges.begin(), charges.end(), [](int32_t x) { return !x; });
+            if (!(result.rows[0][0] - LinearForm(invariant ? 1 : 0)).IsZero()) throw domain_error("The bundle is not simple.");
+            return result;
+        }
+        request.simple = true;
+        request.generic = false;
+        string note = result.note;
+        result = run(request);
+        AddSentence(note, result.note);
+        result.note = note;
+        return result;
     };
     for (auto request : requests)
     {
         Result result;
         try
         {
-            result = run(request);
+            result = runSimple(request);
         }
         catch (const domain_error &e)
         {
             result.error = e.what();
-            if (request.simple)
+            if (request.simple && !request.generic)
                 try
                 {
                     request.simple = false;

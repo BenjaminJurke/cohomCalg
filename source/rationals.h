@@ -68,7 +68,9 @@ class CRationals
                                const i32vec64 &divisor, bool equivariant, Messages &messages);
 
   public:
-    // With markTooLarge, too large numbers are no error, and all dimensions of this request are UINT64_MAX.
+    // With markTooLarge, too large numbers are no error. All dimensions of this request are UINT64_MAX
+    // then, or the following number if only the charges are too large for the calculation.
+    static const uint64_t chargesAreTooLarge = UINT64_MAX - 1;
     static bool ComputeCohomologies(const CInternalData &id, const CMonomialsList &ml, const std::vector<i32vec64> &divisors,
                                     std::vector<CCohomology> &out_cohomologies, bool equivariant = false, bool markTooLarge = false);
 };
