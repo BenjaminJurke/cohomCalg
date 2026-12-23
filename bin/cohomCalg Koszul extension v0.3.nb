@@ -10,10 +10,10 @@
 NotebookFileLineBreakTest
 NotebookFileLineBreakTest
 NotebookDataPosition[       145,          7]
-NotebookDataLength[    940330,      20287]
-NotebookOptionsPosition[    938622,      20233]
-NotebookOutlinePosition[    938999,      20249]
-CellTagsIndexPosition[    938956,      20246]
+NotebookDataLength[    940986,      20302]
+NotebookOptionsPosition[    939278,      20248]
+NotebookOutlinePosition[    939655,      20264]
+CellTagsIndexPosition[    939612,      20261]
 WindowFrame->Normal*)
 
 (* Beginning of Notebook Content *)
@@ -2396,19 +2396,10 @@ divisors with a wrong number of charges\>\"", "]"}], ";",
                     RowBox[{"[", 
                     RowBox[{"1", ",", "2"}], "]"}], "]"}]}], "]"}], 
                  ";", "\[IndentingNewLine]", 
-                 RowBox[{"LineBundleCohom", "=", 
-                  RowBox[{"Array", "[", 
-                   RowBox[{
-                    RowBox[{"False", "&"}], ",", 
-                    RowBox[{
-                    RowBox[{"Length", "[", 
-                    RowBox[{"AmbientSpace", "[", 
-                    RowBox[{"[", "1", "]"}], "]"}], "]"}], "-", 
-                    RowBox[{"Length", "[", 
-                    RowBox[{"AmbientSpace", "[", 
-                    RowBox[{"[", 
-                    RowBox[{"3", ",", "1"}], "]"}], "]"}], "]"}], "+", 
-                    "1"}]}], "]"}]}]}]}], "\[IndentingNewLine]", "]"}], ";", 
+                 RowBox[{
+                  "Throw", "[", RowBox[{
+                   "\"\<---> Calculation canceled <---\>\"", ",",
+                   "\"\<cohomCalg\>\""}], "]"}]}]}], "\[IndentingNewLine]", "]"}], ";", 
               "\[IndentingNewLine]", 
               RowBox[{"If", "[", 
                RowBox[{
@@ -6080,13 +6071,16 @@ cohomCalg ++Koszul extension will IGNORE it and continue......\>\""}], "]"}],
          "Start", " ", "program", " ", "again", " ", "in", " ", "order", " ", 
           "to", " ", "calculate", " ", "sequences"}], "*)"}], 
         "\[IndentingNewLine]", "\[IndentingNewLine]", 
-        RowBox[{"Return", "[", 
-         RowBox[{"StartCohomologyOf", "[", 
-          RowBox[{
-          "False", ",", "BundleType", ",", "AmbientSpace", ",", 
-           "ComplIntersIn", ",", "Type", ",", "VerboseLevel", ",", 
-           "FancyOutput", ",", "SearchForTwistedIn", ",", "EarlyTime"}], 
-          "]"}], "]"}], ";"}]}], "\[IndentingNewLine]", "]"}]}], ";"}], 
+        RowBox[{"EquivariantCalculation", "=", "False"}], ";", "\[IndentingNewLine]", 
+        RowBox[{
+         "Return", "[", RowBox[{
+          "Catch", "[", RowBox[{
+           RowBox[{
+            "StartCohomologyOf", "[", RowBox[{
+             "False", ",", "BundleType", ",", "AmbientSpace", ",",
+             "ComplIntersIn", ",", "Type", ",", "VerboseLevel", ",",
+             "FancyOutput", ",", "SearchForTwistedIn", ",", "EarlyTime"}], "]"}],
+           ",", "\"\<cohomCalg\>\""}], "]"}], "]"}], ";"}]}], "\[IndentingNewLine]", "]"}]}], ";"}], 
    "\[IndentingNewLine]", "\[IndentingNewLine]", 
    RowBox[{
     RowBox[{
@@ -6855,6 +6849,27 @@ charges\>\"", "]"}], ";",
               RowBox[{"rV", "=", "\"\<rV\>\""}]}]}], "]"}], ";"}]}], 
          "\[IndentingNewLine]", "]"}], ";", "\[IndentingNewLine]", 
         "\[IndentingNewLine]", "\[IndentingNewLine]", 
+        RowBox[{
+         "If", "[", RowBox[{
+          RowBox[{
+           RowBox[{
+            "StringMatchQ", "[",
+            RowBox[{"BundleType", ",", "\"\<*Monad*\>\""}], "]"}], "&&",
+           RowBox[{
+            RowBox[{
+             "Union", "[", RowBox[{
+              "Map", "[", RowBox[{
+               "Length", ",", RowBox[{
+                "Join", "[", RowBox[{
+                 "VectorBundleCharges", ",", "VectorBundleConstraints"}], "]"}]}],
+              "]"}], "]"}], "\[NotEqual]", RowBox[{"{", "r", "}"}]}]}], ",",
+          RowBox[{
+           RowBox[{
+            "Print", "[",
+            "\"\<Invalid Input Data: The monad has line bundles with a wrong number of charges\>\"",
+            "]"}], ";", "\[IndentingNewLine]", RowBox[{
+            "Return", "[", "\"\<---> Calculation canceled <---\>\"", "]"}]}]}],
+         "]"}], ";", "\[IndentingNewLine]", 
         RowBox[{"(*", 
          RowBox[{
          "Initialize", " ", "variables", " ", "for", " ", "holomorphic", " ", 
@@ -20248,47 +20263,47 @@ CellTagsIndex->{}
 *)
 (*NotebookFileOutline
 Notebook[{
-Cell[545, 20, 676319, 14450, 44593, "Input"],
-Cell[676867, 14472, 10600, 291, 253, "Input"],
+Cell[545, 20, 676975, 14465, 44593, "Input"],
+Cell[677523, 14487, 10600, 291, 253, "Input"],
 Cell[CellGroupData[{
-Cell[687492, 14767, 9249, 248, 413, "Input"],
+Cell[688148, 14782, 9249, 248, 413, "Input"],
 Cell[CellGroupData[{
-Cell[696766, 15019, 382, 8, 24, "Print"],
-Cell[697151, 15029, 380, 8, 24, "Print"],
-Cell[697534, 15039, 382, 8, 24, "Print"],
-Cell[697919, 15049, 681, 12, 24, "Print"],
-Cell[698603, 15063, 30676, 534, 134, "Print"]
+Cell[697422, 15034, 382, 8, 24, "Print"],
+Cell[697807, 15044, 380, 8, 24, "Print"],
+Cell[698190, 15054, 382, 8, 24, "Print"],
+Cell[698575, 15064, 681, 12, 24, "Print"],
+Cell[699259, 15078, 30676, 534, 134, "Print"]
 }, Open  ]]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[729328, 15603, 2488, 72, 173, "Input"],
-Cell[731819, 15677, 33948, 612, 185, "Print"]
+Cell[729984, 15618, 2488, 72, 173, "Input"],
+Cell[732475, 15692, 33948, 612, 185, "Print"]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[765804, 16294, 2831, 69, 213, "Input"],
-Cell[768638, 16365, 139, 3, 32, "Output"],
+Cell[766460, 16309, 2831, 69, 213, "Input"],
+Cell[769294, 16380, 139, 3, 32, "Output"],
 Cell[CellGroupData[{
-Cell[768802, 16372, 12465, 313, 235, "Print"],
-Cell[781270, 16687, 11246, 288, 231, "Print"],
-Cell[792519, 16977, 30774, 537, 138, "Print"]
+Cell[769458, 16387, 12465, 313, 235, "Print"],
+Cell[781926, 16702, 11246, 288, 231, "Print"],
+Cell[793175, 16992, 30774, 537, 138, "Print"]
 }, Open  ]]
 }, Open  ]],
 Cell[CellGroupData[{
-Cell[823342, 17520, 2367, 63, 153, "Input"],
+Cell[823998, 17535, 2367, 63, 153, "Input"],
 Cell[CellGroupData[{
-Cell[825734, 17587, 7574, 196, 191, "Print"],
-Cell[833311, 17785, 6884, 179, 192, "Print"],
-Cell[840198, 17966, 7586, 196, 191, "Print"],
-Cell[847787, 18164, 8246, 212, 217, "Print"],
-Cell[856036, 18378, 7828, 203, 192, "Print"],
-Cell[863867, 18583, 9816, 240, 195, "Print"],
-Cell[873686, 18825, 10552, 265, 195, "Print"],
-Cell[884241, 19092, 8399, 214, 193, "Print"],
-Cell[892643, 19308, 7752, 201, 192, "Print"],
-Cell[900398, 19511, 35396, 644, 181, "Print"]
+Cell[826390, 17602, 7574, 196, 191, "Print"],
+Cell[833967, 17800, 6884, 179, 192, "Print"],
+Cell[840854, 17981, 7586, 196, 191, "Print"],
+Cell[848443, 18179, 8246, 212, 217, "Print"],
+Cell[856692, 18393, 7828, 203, 192, "Print"],
+Cell[864523, 18598, 9816, 240, 195, "Print"],
+Cell[874342, 18840, 10552, 265, 195, "Print"],
+Cell[884897, 19107, 8399, 214, 193, "Print"],
+Cell[893299, 19323, 7752, 201, 192, "Print"],
+Cell[901054, 19526, 35396, 644, 181, "Print"]
 }, Open  ]]
 }, Open  ]],
-Cell[935821, 20159, 2797, 72, 193, "Input"]
+Cell[936477, 20174, 2797, 72, 193, "Input"]
 }
 ]
 *)

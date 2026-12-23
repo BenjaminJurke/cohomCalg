@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <string>
 #include <iostream>
+#include <sstream>
 #include <vector>
 
 
@@ -117,12 +118,15 @@ class CCmdLineArguments
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// Prints each warning only once, as parts of a calculation can be repeated.
+void PrintWarning(const std::string &text);
+
 // The primary output macros
 #define CONSOLE_OUT(msg)      std::cerr << msg
 #define CONSOLE_MSG_OUT(msg)  CONSOLE_OUT(msg << std::endl)
 #define ERR_OUT_PLAIN(msg)    CONSOLE_OUT(msg << std::endl)
 #define ERR_OUT(errmsg)       ERR_OUT_PLAIN("ERROR: " << errmsg)
-#define WARN_OUT(errmsg)      ERR_OUT_PLAIN("WARNING: " << errmsg)
+#define WARN_OUT(errmsg)      do { std::ostringstream warning; warning << errmsg; PrintWarning(warning.str()); } while (false)
 #define MSG_OUT_NOENDL(msg)   std::cout << msg
 #define MSG_OUT(msg)          MSG_OUT_NOENDL(msg << std::endl)
 

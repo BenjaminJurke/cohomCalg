@@ -17,6 +17,11 @@ static const char *const noSolution =
     "The exact sequences have no solution. Either the charges and the Stanley-Reisner ideal do not describe a complete fan, or the "
     "equations do not define a complete intersection, or it is singular, or the bundle does not exist.";
 
+static const char *const noMemory = "There is not enough memory for this calculation.";
+
+// For tests that a request does not need itself
+static const size_t maxLineBundles = 100000;
+
 // The rank of the symmetric power S^k O^r
 uint64_t CKoszul::SymmetricRank(uint64_t r, uint64_t k)
 {
@@ -40,6 +45,8 @@ CKoszul::Twists CKoszul::Power(const vector<Charges> &bundles, size_t k, bool sy
         {
             // For the symmetric power, powers[j] already contains this bundle.
             const size_t j = symmetric ? i : k - 1 - i;
+            steps += 1 + powers[j].size();
+            if (steps > maxSteps) throw overflow_error("too many line bundles");
             for (const auto &entry : Twists(powers[j]))
             {
                 uint64_t &number = powers[j+1][Combine(entry.first, bundle, 1)];
@@ -108,7 +115,9 @@ Cohomology CKoszul::OnX(const Twists &twists)
             ambient.needed.insert(entry.first);
         else
         {
-            const auto &dimensions = ambient.known.at(entry.first);
+            const auto it = ambient.known.find(entry.first);
+            if (it == ambient.known.end()) throw overflow_error("too many line bundles");    // not collected behind a limit
+            const auto &dimensions = it->second;
             for (size_t i = 0; i <= dimX; ++i)
             {
                 if (dimensions[i] > uint64_t(INT64_MAX))
@@ -148,13 +157,45 @@ void CKoszul::RequireDual(const Cohomology &a, const Cohomology &b)
     for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(a[i] - b[dimS-i]);
 }
 
+void CKoszul::RequireEqual(const Cohomology &a, const Cohomology &b)
+{
+    for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(a[i] - b[i]);
+}
+
+// An additional relation makes the results more precise. Without it they are
+// still true, so that it must not cause an error or take most of the time.
+void CKoszul::Optional(const function<void()> &relation)
+{
+    const size_t oldSteps = maxSteps, oldKnown = maxKnown;
+    maxSteps = min<size_t>(maxSteps, steps + 1000000);
+    maxKnown = min<size_t>(maxKnown, known.size() + 100000);
+    const size_t number = order.size();
+    set<Charges> needed;
+    swap(needed, ambient.needed);
+    try
+    {
+        relation();
+        needed.insert(ambient.needed.begin(), ambient.needed.end());
+    }
+    catch (const overflow_error &)
+    {
+        // Its line bundles are not needed then. Some of them can take a long time.
+        for (; ambient.collecting && order.size() > number; order.pop_back()) known.erase(order.back());
+    }
+    swap(needed, ambient.needed);
+    maxSteps = oldSteps;
+    maxKnown = oldKnown;
+}
+
 const Cohomology &CKoszul::Get(Kind kind, const Charges &twist, size_t power)
 {
     const Key key(kind, power, twist);
     const auto it = known.find(key);
     if (it != known.end()) return it->second;
+    if (known.size() >= maxKnown) throw overflow_error("too many line bundles");
     const Cohomology value = Compute(kind, twist, power);
     known[key] = value;
+    order.push_back(key);
 
     // Serre duality on S. This often fixes unknowns, because the sequences for
     // the dual bundle are different ones.
@@ -165,20 +206,16 @@ const Cohomology &CKoszul::Get(Kind kind, const Charges &twist, size_t power)
         RequireDual(value, Get(partner->second, Combine(canonical, twist, -1)));
 
     // With the rank n of V, L^n V = det V and L^(n-1) V* = V x det V*.
-    const auto requireEqual = [&](const Cohomology &other)
-    {
-        for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(value[i] - other[i]);
-    };
     if (kind == BUNDLE || kind == BUNDLE_DUAL)
     {
         const Charges other = Combine(twist, determinant, kind == BUNDLE ? 1 : -1);
-        if (!rank) requireEqual(Cohomology(dimX + 1));
-        if (rank == 1) requireEqual(Get(LINE, other));
-        if (rank == 2) requireEqual(Get(kind == BUNDLE ? BUNDLE_DUAL : BUNDLE, other));
-        if (rank == 3 && kind == BUNDLE) requireEqual(Get(POWER_DUAL, other, 2));
+        if (!rank) RequireEqual(value, Cohomology(dimX + 1));
+        if (rank == 1) RequireEqual(value, Get(LINE, other));
+        if (rank == 2) RequireEqual(value, Get(kind == BUNDLE ? BUNDLE_DUAL : BUNDLE, other));
+        if (rank == 3 && kind == BUNDLE) Optional([&]() { RequireEqual(value, Get(POWER_DUAL, other, 2)); });
     }
     if (kind == POWER_DUAL && power > 1 && power < rank)
-        RequireDual(value, Get(POWER_DUAL, Combine(Combine(canonical, twist, -1), determinant, 1), rank - power));
+        Optional([&]() { RequireDual(value, Get(POWER_DUAL, Combine(Combine(canonical, twist, -1), determinant, 1), rank - power)); });
     return known[key];
 }
 
@@ -296,14 +333,13 @@ vector<Cohomology> CKoszul::HodgeNumbers(size_t rows, const Charges &character)
 // It throws overflow_error then.
 void CKoszul::CheckMonad()
 {
-    const size_t maxLineBundles = 100000, maxSteps = 1000000;
-    size_t steps = 0;
+    size_t number = 0;
     const Charges zero(canonical.size(), 0);
     vector<Charges> others(monad.r, zero);
     others.insert(others.end(), minusM.begin(), minusM.end());
     const auto euler = [&](const Charges &charges)
     {
-        if (++steps > maxSteps || known.size() > maxLineBundles) throw overflow_error("too many line bundles");
+        if (++number > 10 * maxLineBundles || known.size() > maxLineBundles) throw overflow_error("too many line bundles");
         LinearForm sum;
         const Cohomology value = Get(LINE, charges);
         for (size_t i = 0; i <= dimS; ++i) sum.Add(value[i], i % 2 ? -1 : 1);
@@ -349,15 +385,25 @@ vector<CKoszul::Map> CKoszul::Maps() const
 }
 
 // Whether the entries of the map can be sections on S that are not polynomials.
-// They come from H^k on X of the products with k of the O(-F).
+// They come from H^k on X of the products with k of the O(-F). Throws
+// overflow_error if there are too many entries.
 bool CKoszul::HasOtherSections(const Map &map)
 {
     set<Charges> entries;
     for (const auto &a : set<Charges>(map.from.begin(), map.from.end()))
-        for (const auto &b : map.to) entries.insert(Combine(b, a, -1));
+        for (const auto &b : map.to)
+            if (entries.insert(Combine(b, a, -1)).second && entries.size() > maxLineBundles) throw overflow_error("too many line bundles");
+    vector<Twists> products;
+    size_t number = 0;
+    for (size_t k = 0; k <= equations.size(); ++k)
+    {
+        products.push_back(Power(equations, k, false));
+        number += products[k].size() * entries.size();
+        if (number > maxLineBundles) throw overflow_error("too many line bundles");
+    }
     bool out = false;
     for (size_t k = 0; k <= equations.size(); ++k)
-        for (const auto &product : Power(equations, k, false))
+        for (const auto &product : products[k])
             for (const auto &charges : entries)
             {
                 const Cohomology value = OnX(Twists{{Combine(charges, product.first, -1), 1}});
@@ -373,6 +419,8 @@ bool CKoszul::CheckMaps(CGeometry &geometry)
 {
     bool complete = true;
     for (const auto &map : Maps())
+    {
+        string reason;
         try
         {
             if (!geometry.IsDegenerate(map.from, map.to)) continue;
@@ -385,10 +433,17 @@ bool CKoszul::CheckMaps(CGeometry &geometry)
         }
         catch (const CGeometry::NotChecked &e)
         {
-            WARN_OUT("The program did not check that the map " << map.name << " can have the full rank everywhere on S, because "
-                     << e.what() << ".");
-            complete = false;
+            reason = e.what();
         }
+        catch (const overflow_error &)
+        {
+            reason = "this needs too many line bundles";
+        }
+        if (reason.empty()) continue;
+        WARN_OUT("The program did not check that the map " << map.name << " can have the full rank everywhere on S, because "
+                 << reason << ".");
+        complete = false;
+    }
     return complete;
 }
 
@@ -444,17 +499,21 @@ string CKoszul::UseGeneralEquations(const CInternalData::BundleRequest &request,
         for (const auto &entry : rows[p]) open = open || !system.Reduce(entry).IsConstant();
         if (!open) continue;
         const vector<Map> maps = isTangent ? vector<Map>() : Maps();
-        if (any_of(maps.begin(), maps.end(), [&](const Map &map) { return HasOtherSections(map); }))
-            return "The maps of the monad can have entries on S that are not polynomials in the coordinates. The calculation for "
-                   "general maps does not support this.";
         vector<uint64_t> dimensions;
         try
         {
+            if (any_of(maps.begin(), maps.end(), [&](const Map &map) { return HasOtherSections(map); }))
+                return "The maps of the monad can have entries on S that are not polynomials in the coordinates. The calculation for "
+                       "general maps does not support this.";
             dimensions = generic.Dimensions(request.type, rows.size() > 1 ? p : request.power, request.charges);
         }
         catch (const CGeneric::TooLarge &e)
         {
             return note + (note.empty() ? "" : ". ") + e.what();
+        }
+        catch (const overflow_error &)
+        {
+            return "The bundle has too many parts for the calculation for general equations.";
         }
         for (size_t i = 0; i <= dimS; ++i) system.RequireZero(rows[p][i] - LinearForm(int64_t(dimensions[i])));
         system.Simplify();
@@ -468,7 +527,7 @@ string CKoszul::UseGeneralEquations(const CInternalData::BundleRequest &request,
     return note;
 }
 
-CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const string &assumption)
+CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const string &assumption, bool more)
 {
     Result result;
     const size_t numCharges = id.GetNumGLSMch();
@@ -485,6 +544,13 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
         case CInternalData::DUAL_BUNDLE:
             if (isTangent && !twisted) HodgeNumbers(2, twist);
             result.rows.push_back(Get(request.type == CInternalData::BUNDLE ? BUNDLE : BUNDLE_DUAL, twist));
+            // V = L^(n-1) V* x det V for the rank n. Get uses this up to rank three.
+            if ((more || request.generic) && rank > 3)
+                Optional([&]()
+                {
+                    const Charges own = request.type == CInternalData::BUNDLE ? twist : Combine(canonical, twist, -1);
+                    RequireEqual(Get(BUNDLE, own), Get(POWER_DUAL, Combine(own, determinant, 1), rank - 1));
+                });
             break;
         case CInternalData::POWER_OF_DUAL:
             if (isTangent && !twisted) HodgeNumbers(max<size_t>(request.power, dimS / 2) + 1, twist);
@@ -499,11 +565,7 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
             if (isTangent && isHodge && power <= rank) HodgeNumbers(max(rank - power, dimS / 2) + 1, other);
             result.rows.push_back(power > rank ? Cohomology(dimX + 1) : Get(POWER_DUAL, other, rank - power));
             // The sequences for V itself can fix more unknowns.
-            if (power == 1)
-            {
-                const Cohomology bundle = Get(BUNDLE, twist);
-                for (size_t i = 0; i <= dimS && !ambient.collecting; ++i) system.RequireZero(result.rows[0][i] - bundle[i]);
-            }
+            if (power == 1) RequireEqual(result.rows[0], Get(BUNDLE, twist));
             break;
         }
         case CInternalData::ENDOMORPHISMS:
@@ -605,8 +667,66 @@ static vector<CInternalData::BundleRequest> ListRequests(const CInternalData &id
 
 bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vector<Result> &out)
 {
-    const vector<CInternalData::BundleRequest> requests = ListRequests(id);
+    const Requests requests = ListRequests(id);
     if (requests.empty()) return true;
+    if (!ComputeParts(id, ml, requests, false, out)) return false;
+
+    // Further relations need more line bundles. They are only for the bundles
+    // whose dimensions are still open.
+    Requests open;
+    vector<size_t> places;
+    for (size_t i = 0; i < requests.size(); ++i)
+    {
+        const auto &request = requests[i];
+        if (out[i].ranges.empty() || request.generic) continue;
+        if (request.type != CInternalData::BUNDLE && request.type != CInternalData::DUAL_BUNDLE) continue;
+        const size_t rank = request.tangent ? id.GetDimension() - id.GetEquations().size() :
+            id.GetMonadCharges().size() - id.GetMonadConstraints().size() - size_t(id.GetMonadTrivial());
+        if (rank <= 3) continue;    // Get uses all relations
+        open.push_back(request);
+        places.push_back(i);
+    }
+    vector<Result> results;
+    if (open.empty() || !ComputeParts(id, ml, open, true, results)) return true;
+    for (size_t i = 0; i < open.size(); ++i)
+        if (results[i].error.empty() || results[i].error == noSolution) out[places[i]] = results[i];
+    return true;
+}
+
+// If the memory is not sufficient for all requests together, some of them can
+// still have a result.
+bool CKoszul::ComputeParts(const CInternalData &id, const CMonomialsList &ml, const Requests &requests, bool more, vector<Result> &out)
+{
+    vector<Result> results;
+    bool enoughMemory = true;
+    try
+    {
+        if (!Compute(id, ml, requests, more, results)) return false;
+    }
+    catch (const bad_alloc &)
+    {
+        enoughMemory = false;
+    }
+    if (!enoughMemory)
+    {
+        results.clear();
+        const auto middle = requests.begin() + requests.size() / 2;
+        if (requests.size() == 1)
+        {
+            results.resize(1);
+            results[0].name = id.RequestName(requests[0]);
+            results[0].error = noMemory;
+        }
+        else if (!ComputeParts(id, ml, Requests(requests.begin(), middle), more, results) ||
+                 !ComputeParts(id, ml, Requests(middle, requests.end()), more, results))
+            return false;
+    }
+    out.insert(out.end(), results.begin(), results.end());
+    return true;
+}
+
+bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const Requests &requests, bool more, vector<Result> &out)
+{
     Ambient ambients[2];
     unique_ptr<CGeometry> geometries[2];       // without and with the characters, or null without such equations
     bool used[2] = {false, false}, hasMonad = false;
@@ -624,17 +744,19 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         hasMonad = hasMonad || !request.tangent;
         collect([&]()
         {
-            CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, "");
+            CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, "", more);
         });
     }
     bool canCheckMonad = false;
     if (hasMonad)
     {
-        collect([&]()
-        {
-            CKoszul koszul(id, ambients[0], false, false);
-            for (const auto &map : koszul.Maps()) koszul.HasOtherSections(map);
-        });
+        for (size_t i = 0; i < 2; ++i)
+            collect([&]()
+            {
+                CKoszul koszul(id, ambients[0], false, false);
+                const vector<Map> maps = koszul.Maps();
+                if (i < maps.size()) koszul.HasOtherSections(maps[i]);
+            });
         collect([&]() { CKoszul(id, ambients[0], false, false).CheckSequences(); });
         Ambient test;
         collect([&]()
@@ -728,7 +850,7 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
             if (!request.tangent && !mapsChecked)
                 assumption += string(assumption.empty() ? "" : " and ") + "the bundle exists";
         }
-        return CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, assumption);
+        return CKoszul(id, ambients[request.equivariant], request.tangent, request.equivariant).Run(request, ml, assumption, more);
     };
     for (auto request : requests)
     {
@@ -753,9 +875,12 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         {
             result.error = string("Arithmetic overflow: ") + e.what() + ".";
         }
+        catch (const bad_alloc &)
+        {
+            result.error = noMemory;
+        }
         catch (const exception &e)
         {
-            // Probably there is not enough memory. Other requests can need less.
             result.error = string("The calculation was stopped (") + e.what() + ").";
         }
         if (!result.error.empty()) result.name = id.RequestName(request);

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <new>
 #include "main.h"
 
 using namespace std;
@@ -170,8 +171,10 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
         }
         if (Eliminate(rows, r, prime, cone.multiplicity) < r) throw NotChecked(invalid);
         cone.multiplicity = min(cone.multiplicity, prime - cone.multiplicity);
-        for (const auto &row : rows) cone.inverse.emplace_back(row.begin() + ptrdiff_t(r), row.end());
-        cones.push_back(cone);
+        cone.inverse.reserve(r * r);
+        for (const auto &row : rows)
+            for (size_t j = 0; j < r; ++j) cone.inverse.push_back(uint32_t(row[r+j]));
+        cones.push_back(move(cone));
         return;
     }
     for (size_t i : List(next & ~excluded))
@@ -202,7 +205,7 @@ CGeometry::Vector CGeometry::Solve(const MaximalCone &cone, const Vector &right)
     Spend(r, r);
     Vector out(r);
     for (size_t k = 0; k < r; ++k)
-        for (size_t j = 0; j < r; ++j) out[k] = (out[k] + cone.inverse[k][j] * Mod(right[j], prime)) % prime;
+        for (size_t j = 0; j < r; ++j) out[k] = (out[k] + cone.inverse[k*r+j] * Mod(right[j], prime)) % prime;
     return out;
 }
 
@@ -619,8 +622,15 @@ CGeometry::CGeometry(const CInternalData &data, const vector<Charges> &charges, 
     catch (const NotChecked &e)
     {
         notChecked = e.what();
-        empty = false;
     }
+    catch (const bad_alloc &)
+    {
+        notChecked = "there is not enough memory";
+    }
+    if (notChecked.empty()) return;
+    empty = false;
+    vector<MaximalCone>().swap(cones);
+    vector<Polynomial>().swap(equations);
 }
 
 void CGeometry::PrintWarnings() const

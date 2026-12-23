@@ -564,7 +564,7 @@ bool CInputFile::ParseMonadCommand(CTokenizer &tok)
 {
     /* The monad O^r -> sum O(N) -> sum O(M) is given by the lists of N and M and the number r:
 
-       monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 2;                                      */
+       monad [(1,0),(0,1),(0,1),(0,1),(0,2)], [(1,5)], 1;                                      */
 
     int64_t r;
     tok.GetNextToken();

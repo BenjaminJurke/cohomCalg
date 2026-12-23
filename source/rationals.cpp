@@ -654,6 +654,7 @@ bool CRationals::ComputeCohomologies(const CInternalData &id, const CMonomialsLi
     for (auto &t : threads) t.join();
     if (end < numCohoms)
     {
+        if (markTooLarge && messages[end].error.empty()) throw bad_alloc();    // fewer requests can still work
         if (messages[end].error.empty())
             ERR_OUT("The calculation was stopped, probably because there is not enough memory.");
         else

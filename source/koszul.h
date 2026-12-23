@@ -2,8 +2,10 @@
 #ifndef INC_KOSZUL_H
 #define INC_KOSZUL_H
 
+#include <functional>
 #include <map>
 #include <set>
+#include <stdint.h>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -48,6 +50,10 @@ class CKoszul
         std::vector<Charges> from, to;
     };
 
+    // Limits for additional relations, see Optional
+    size_t maxSteps = SIZE_MAX, maxKnown = SIZE_MAX;
+    mutable size_t steps = 0;              // in Power
+
     enum Kind { LINE, SUM_E, SUM_E_DUAL, BUNDLE, BUNDLE_DUAL, POWER_E_DUAL, POWER_DUAL };
     typedef std::tuple<Kind, size_t, Charges> Key;
 
@@ -74,6 +80,7 @@ class CKoszul
     Charges canonical;                     // of S
     LinearSystem system;
     std::map<Key, Cohomology> known;
+    std::vector<Key> order;                // in which these were found
 
     CKoszul(const CInternalData &data, Ambient &a, bool tangent, bool withAction);
 
@@ -91,6 +98,8 @@ class CKoszul
     static void       AddTo(Cohomology &sum, const Cohomology &a, uint64_t factor);
 
     const Cohomology &Get(Kind kind, const Charges &twist, size_t power = 0);
+    void       Optional(const std::function<void()> &relation);
+    void       RequireEqual(const Cohomology &a, const Cohomology &b);
     Cohomology Compute(Kind kind, const Charges &twist, size_t power);
     void       CheckMonad();
     void       CheckSequences();
@@ -105,7 +114,12 @@ class CKoszul
                                     const CMonomialsList &ml);
 
     // The assumption is something that was not checked and that general equations need.
-    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const std::string &assumption);
+    // Additional relations take more time and are only used if they are asked for.
+    Result Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const std::string &assumption, bool more);
+
+    typedef std::vector<CInternalData::BundleRequest> Requests;
+    static bool Compute(const CInternalData &id, const CMonomialsList &ml, const Requests &requests, bool more, std::vector<Result> &out);
+    static bool ComputeParts(const CInternalData &id, const CMonomialsList &ml, const Requests &requests, bool more, std::vector<Result> &out);
 
   public:
     static bool ComputeAll(const CInternalData &id, const CMonomialsList &ml, std::vector<Result> &out);

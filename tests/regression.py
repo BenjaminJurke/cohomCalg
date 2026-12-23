@@ -1146,9 +1146,9 @@ ambientcohom O(0,0,0);
                          [["a1", "a2", "-12-a1+a2"], [["a1", "0", "23"], ["a2", "12", "36"]]])
 
     def test_overflow_only_stops_one_request(self):
-        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1)'] * 100)}],[(2)],0;\n"
+        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1)'] * 3000)}],[(2)],0;\n"
         results = self.bundles(source, "Monad", "Lambda9DualMonad", "Tangent")
-        self.assertEqual(results[0][1:], [["a1", "-485+a1", "0", "0"], [["a1", "485", "500"]]])
+        self.assertEqual(results[0][1:], [["a1", "-14985+a1", "0", "0"], [["a1", "14985", "15000"]]])
         self.assertRegex(results[1][1][1], "^Arithmetic overflow: ")
         self.assertEqual(results[2][1], ["0", "101", "1", "0"])
         # The first Chern number of the bundle does not fit in 32 bits.
@@ -1161,6 +1161,20 @@ ambientcohom O(0,0,0);
         self.assertEqual([x[1] for x in results], [
             ["False", "Arithmetic overflow: the numbers for a line bundle on the ambient space are too large."],
             ["35"] + ["0"] * 34, ["35"] + ["0"] * 34])
+
+    def test_relations_that_need_too_much(self):
+        # Lambda^2 V* is dual to Lambda^(n-2) V*, whose numbers do not fit in 64 bits.
+        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1)'] * 60)}],[(5)],1;\n"
+        self.assertEqual(self.bundles(source, "Lambda2DualMonad")[0][1], ["0", "a1", "a2", "14950-a1+a2"])
+        source = self.projective_spaces(2) + f"monad [{','.join(['(0)'] * 100)}],[],0;\n"
+        self.assertEqual(self.bundles(source, "Lambda2DualMonad")[0][1], ["4950", "0", "0"])
+
+    def test_tangent_bundle_of_higher_rank(self):
+        # T = Lambda^3 T* x det T fixes these dimensions. The Jacobian ring gives the same.
+        source = self.projective_spaces(5) + "subvariety [(5)];\n"
+        results = self.bundles(source, "Tangent", "Lambda1Tangent", "Tangent(1)", "Cotangent(-1)")
+        self.assertEqual([x[1:] for x in results], [[["0", "216", "0", "0", "0"], []]] * 2 +
+                         [[["0", "336", "0", "0", "0"], []], [["0", "0", "0", "216", "0"], []]])
 
     def test_monad_with_many_different_charges(self):
         # The test of the exterior power would need millions of line bundles and more than 6 GB of

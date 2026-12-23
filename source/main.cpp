@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <set>
 #include "main.h"
 #include "secondarycohom.h"
 #include "rationals.h"
@@ -42,6 +43,12 @@ using namespace std;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+
+void PrintWarning(const string &text)
+{
+    static set<string> printed;
+    if (printed.insert(text).second) ERR_OUT_PLAIN("WARNING: " << text);
+}
 
 vector<char> CBits::cBitsIn16Bits;
 

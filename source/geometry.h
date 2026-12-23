@@ -7,6 +7,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <stdint.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,7 +76,7 @@ class CGeometry
     {
         uint64_t coordinates;
         std::vector<size_t> outside;            // the other coordinates
-        std::vector<Vector> inverse;            // of the matrix of their charges, modulo a large prime
+        std::vector<uint32_t> inverse;          // of the matrix of their charges, modulo a large prime, row by row
         int64_t multiplicity;                   // the size of its determinant
     };
 
