@@ -94,7 +94,7 @@ The regression tests also run the commands of this manual for bundles. The follo
 
 - *v0.40.* For seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
 - *v0.42.* A separate Python program computed the homology and counted the exponents of 300,507 requests on random products, blowups, bundles, weighted and other geometries. None was wrong. Of those with extreme numbers, 207 ended with an error and 28 took too long. Both complexes and v0.41 gave the same factors on random blowups.
-- *v0.50.* Separate programs computed about 5,400 Euler characteristics of bundles and 8,200 for single characters of an action. Linear algebra with explicit random equations gave about 470 single dimensions. The only five deviations were bundles that need other maps than polynomials. The program prints a warning for them.
+- *v0.50.* Separate programs computed about 28,000 Euler characteristics of bundles and 39,000 for single characters of an action. Linear algebra with explicit random equations gave about 1,600 single dimensions. The few deviations were all bundles that need other maps than polynomials. The program prints a warning for them.
 
 #pagebreak()
 = Citation and further reading <cite>
