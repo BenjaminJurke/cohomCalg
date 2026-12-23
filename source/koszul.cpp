@@ -128,11 +128,14 @@ Cohomology CKoszul::OnX(const Twists &twists)
 {
     Cohomology out(dimX + 1);
     for (const auto &entry : twists)
+    {
+        // It takes long to count the monomials of a very high degree. This test has to be the
+        // same with numbers, because other requests can need these line bundles as well.
+        const int64_t size = Largest(entry.first);
+        if (maxKnown == SIZE_MAX) largest = max(largest, size);
+        else if (size > max<int64_t>(thorough ? 1000 : 100, 4 * largest)) throw overflow_error(tooManyLineBundles);
         if (ambient.collecting)
-        {
             ambient.needed.insert(entry.first);
-            if (maxKnown == SIZE_MAX) largest = max(largest, Largest(entry.first));
-        }
         else
         {
             const auto it = ambient.known.find(entry.first);
@@ -148,6 +151,7 @@ Cohomology CKoszul::OnX(const Twists &twists)
                 out[i].Add(LinearForm(int64_t(dimensions[i])), int64_t(entry.second));
             }
         }
+    }
     return out;
 }
 
@@ -198,9 +202,6 @@ void CKoszul::Optional(const function<void()> &relation)
     try
     {
         relation();
-        // It takes long to count the monomials of a very high degree.
-        for (const auto &charges : ambient.needed)
-            if (Largest(charges) > max<int64_t>(thorough ? 1000 : 100, 4 * largest)) throw overflow_error(tooManyLineBundles);
         needed.insert(ambient.needed.begin(), ambient.needed.end());
     }
     catch (const overflow_error &e)
@@ -392,14 +393,35 @@ void CKoszul::CheckMonad()
 
 // The sequences for V and V* together can exclude a bundle even if a request
 // only needs one of them.
-void CKoszul::CheckSequences()
+// Any twist without a solution shows that there is no such bundle.
+void CKoszul::CheckSequences(const Charges &twist)
 {
-    const Charges zero(canonical.size(), 0);
-    Get(BUNDLE, zero);
-    Get(BUNDLE_DUAL, zero);
+    system.SetBudget(20000000);
+    Get(BUNDLE, twist);
+    Get(BUNDLE_DUAL, twist);
     if (ambient.collecting) return;
     system.Simplify();
     if (!system.IsConsistent()) throw domain_error(noSolution);
+}
+
+// It is not known whether the product of two maps can be zero. The sequences
+// for the twists by the charges of the monad often exclude that.
+vector<CKoszul::Charges> CKoszul::OtherTwists() const
+{
+    set<Charges> twists;
+    const Charges zero(canonical.size(), 0);
+    if (Maps().size() == 2)
+        for (const auto &list : {monad.N, monad.M})
+            for (const auto &charges : list)
+            {
+                twists.insert(charges);
+                twists.insert(Combine(zero, charges, -1));
+            }
+    twists.erase(zero);
+    vector<Charges> out(twists.begin(), twists.end());
+    stable_sort(out.begin(), out.end(), [this](const Charges &a, const Charges &b) { return Largest(a) < Largest(b); });
+    if (out.size() > 20) out.resize(20);
+    return out;
 }
 
 vector<CKoszul::Map> CKoszul::Maps() const
@@ -844,6 +866,7 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         });
     }
     bool canCheckMonad = false;
+    vector<Charges> otherTwists;
     if (hasMonad)
     {
         for (size_t i = 0; i < 2; ++i)
@@ -853,7 +876,19 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
                 const vector<Map> maps = koszul.Maps();
                 if (i < maps.size()) koszul.HasOtherSections(maps[i]);
             });
-        collect([&]() { CKoszul(id, ambients[0], false, false).CheckSequences(); });
+        const Charges zero(id.GetNumGLSMch(), 0);
+        collect([&]() { CKoszul(id, ambients[0], false, false).CheckSequences(zero); });
+        if (!more) collect([&]() { otherTwists = CKoszul(id, ambients[0], false, false).OtherTwists(); });
+        for (const auto &twist : otherTwists)
+            collect([&]()
+            {
+                // Only as long as this takes little time in comparison with the requests
+                Ambient other;
+                CKoszul koszul(id, other, false, false);
+                koszul.CheckSequences(twist);
+                if (other.needed.size() <= 300 && all_of(other.needed.begin(), other.needed.end(), [&](const Charges &x) { return koszul.Largest(x) <= 50; }))
+                    ambients[0].needed.insert(other.needed.begin(), other.needed.end());
+            });
         Ambient test;
         collect([&]()
         {
@@ -934,7 +969,17 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         if (!canCheckMonad) throw overflow_error(tooManyLineBundles);
         CKoszul(id, ambients[0], false, false).CheckMonad();
     });
-    check("the exact sequences", [&]() { CKoszul(id, ambients[0], false, false).CheckSequences(); });
+    check("the exact sequences", [&]() { CKoszul(id, ambients[0], false, false).CheckSequences(Charges(id.GetNumGLSMch(), 0)); });
+    for (const auto &twist : otherTwists)
+        if (monadError.empty()) try
+        {
+            CKoszul(id, ambients[0], false, false).CheckSequences(twist);
+        }
+        catch (const domain_error &e)
+        {
+            monadError = e.what();
+        }
+        catch (const overflow_error &) {}      // This is not a part of the checks that the manual promises.
 
     const auto run = [&](const CInternalData::BundleRequest &request)
     {

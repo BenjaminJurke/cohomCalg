@@ -73,7 +73,7 @@ The canonical class is minus the sum of the four columns, $K_X=(-3,-2)$. The fir
 
 #pagebreak()
 = Input language <syntax>
-Input consists of case-sensitive statements terminated by `;`. Spaces, tabs and line breaks may separate tokens. A `%` starts a comment that extends to the end of the line. Save the file as plain text or UTF-8.
+Input consists of case-sensitive statements terminated by `;`. Spaces, tabs and line breaks may separate tokens. Outside of a quoted path, a `%` starts a comment that extends to the end of the line. Save the file as plain text or UTF-8.
 
 == Coordinates and charges
 ```

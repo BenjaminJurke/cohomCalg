@@ -977,6 +977,15 @@ ambientcohom O(0,0,0);
             result, = self.bundles(self.projective_spaces(2, 2) + "subvariety [(3,0),(0,4)];", name)
             self.assertEqual(result[1], ["4", "8", "4"], name)
 
+    def test_twists_of_a_monad(self):
+        # A twist shows that beta*alpha is not zero for any maps here, also if there is no request for it.
+        for source in (self.projective_spaces(2) + "monad [(0),(0),(0),(2)],[(1)],1;\n",
+                       self.projective_spaces(4) + "subvariety [(5)];\nmonad [(-1),(-1),(0),(1),(1)],[(0)],1;\n"):
+            self.assertRegex(self.bundles(source, "Monad")[0][1][1], "The exact sequences have no solution.")
+        # This one is the sum of a kernel and a cokernel.
+        result, = self.bundles(self.projective_spaces(2) + "monad [(0),(0),(0),(1),(1),(1)],[(1)],1;\n", "Monad")
+        self.assertEqual(result[3], "This assumes that the bundle exists, which was not completely checked")
+
     def test_results_do_not_depend_on_other_requests(self):
         source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(0)'] * 28)}],[{','.join(['(4)'] * 25)}],0;\n"
         alone, together = self.bundles(source, "Monad"), self.bundles(source, "Monad", "O(40)")

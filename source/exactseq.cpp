@@ -199,29 +199,58 @@ class Simplex
     }
 };
 
-// The inequalities that share unknowns with the form, directly or through others.
-vector<LinearForm> Connected(const vector<LinearForm> &positive, const LinearForm &form)
+// Finds inequalities by their unknowns. There can be very many independent parts.
+class Connections
 {
-    set<size_t> unknowns;
-    for (const auto &term : form.terms) unknowns.insert(term.first);
-    vector<LinearForm> out;
-    vector<bool> used(positive.size(), false);
-    for (bool changed = true; changed; )
+    const vector<LinearForm> &positive;
+    map<size_t, vector<size_t> > places;    // of each unknown
+
+  public:
+    explicit Connections(const vector<LinearForm> &inequalities) : positive(inequalities)
     {
-        changed = false;
         for (size_t i = 0; i < positive.size(); ++i)
-        {
-            if (used[i]) continue;
-            bool connected = false;
-            for (const auto &term : positive[i].terms) connected = connected || unknowns.count(term.first);
-            if (!connected) continue;
-            for (const auto &term : positive[i].terms) unknowns.insert(term.first);
-            out.push_back(positive[i]);
-            used[i] = changed = true;
-        }
+            for (const auto &term : positive[i].terms) places[term.first].push_back(i);
     }
-    return out;
-}
+
+    // The inequalities that share unknowns with the form, directly or through others.
+    vector<LinearForm> Connected(const LinearForm &form) const
+    {
+        set<size_t> unknowns, used;
+        vector<size_t> todo;
+        const auto add = [&](const LinearForm &other)
+        {
+            for (const auto &term : other.terms)
+                if (unknowns.insert(term.first).second) todo.push_back(term.first);
+        };
+        add(form);
+        while (!todo.empty())
+        {
+            const auto place = places.find(todo.back());
+            todo.pop_back();
+            if (place == places.end()) continue;
+            for (size_t i : place->second)
+                if (used.insert(i).second) add(positive[i]);
+        }
+        // Begin with those that are next to the form.
+        unknowns.clear();
+        add(form);
+        vector<LinearForm> out;
+        while (!used.empty())
+            for (auto it = used.begin(); it != used.end(); )
+            {
+                const auto &terms = positive[*it].terms;
+                if (any_of(terms.begin(), terms.end(), [&](const pair<const size_t, Rational> &term) { return unknowns.count(term.first) > 0; }))
+                {
+                    add(positive[*it]);
+                    out.push_back(positive[*it]);
+                    it = used.erase(it);
+                }
+                else
+                    ++it;
+            }
+        return out;
+    }
+};
 }
 
 LinearForm LinearSystem::NewUnknown()
@@ -362,11 +391,12 @@ void LinearSystem::Simplify()
 
         // An inequality that can only hold as an equation, and an unknown
         // with only one possible value
+        const Connections connections(positive);
         while (!unknowns.empty())
         {
             LinearForm start;
             start.terms[*unknowns.begin()] = 1;
-            const vector<LinearForm> part = Connected(positive, start);
+            const vector<LinearForm> part = connections.Connected(start);
             set<size_t> own;
             own.insert(*unknowns.begin());
             for (const auto &form : part)
@@ -413,6 +443,7 @@ void LinearSystem::Simplify()
 vector<LinearSystem::Range> LinearSystem::GetRanges(const vector<LinearForm> &forms) const
 {
     vector<Range> ranges;
+    const Connections connections(positive);
     unique_ptr<Simplex> simplex;     // with the unknowns below, to be used again
     set<size_t> unknowns;
     for (const auto &form : forms)
@@ -426,7 +457,7 @@ vector<LinearSystem::Range> LinearSystem::GetRanges(const vector<LinearForm> &fo
             {
                 simplex.reset();
                 unknowns.clear();
-                const vector<LinearForm> part = Connected(positive, f);
+                const vector<LinearForm> part = connections.Connected(f);
                 for (const auto &entry : part)
                     for (const auto &term : entry.terms) unknowns.insert(term.first);
                 simplex.reset(new Simplex(part, budget));

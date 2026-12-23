@@ -459,7 +459,7 @@ $X$ splits into the orbits of a torus, one for each cone of the fan. On each orb
 == What remains your task
 - The test is about general equations. Special equations of the same degrees can define a singular $S$.
 - The charges and the ideal have to describe the intended fan, see #see(<formula>). The program only notices if this fan is impossible or not complete and simplicial.
-- The maps of a monad need the full rank at each point of $S$. The program tests this in the same way for general polynomials as entries, and it prints an error if no maps have the full rank. For $r>0$ with a second list it tests $alpha$ and $beta$ separately and does not know whether there are such maps with $beta alpha = 0$. The results contain a remark then.
+- The maps of a monad need the full rank at each point of $S$. The program tests this in the same way for general polynomials as entries, and it prints an error if no maps have the full rank. For $r>0$ with a second list it tests $alpha$ and $beta$ separately and does not know whether there are such maps with $beta alpha = 0$. The exact sequences for some twists of $V$ exclude many of these cases. Otherwise the results contain a remark.
 - If the sequences have no solution at all, one of the assumptions fails. The program prints this in place of a result.
 
 #pagebreak()

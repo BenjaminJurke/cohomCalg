@@ -109,7 +109,8 @@ class CKoszul
     void       RequireEqual(const Cohomology &a, const Cohomology &b);
     Cohomology Compute(Kind kind, const Charges &twist, size_t power);
     void       CheckMonad();
-    void       CheckSequences();
+    void       CheckSequences(const Charges &twist);
+    std::vector<Charges> OtherTwists() const;
     std::vector<Map> Maps() const;
     bool       HasOtherSections(const Map &map);
     bool       CheckMaps(CGeometry &geometry);
