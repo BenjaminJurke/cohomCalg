@@ -260,6 +260,13 @@ void CInputFile::HandleSyntaxError(size_t iCommandNumber, const char *pCmdStart,
     ERR_OUT("Syntax error in input file, command no. " << iCommandNumber << ":");
     ERR_OUT_PLAIN(error_line);
     ERR_OUT_PLAIN(string(error, ' ') << '^');
+    // Copied text can contain characters that only look like those of the input language.
+    if (error < error_line.length() && (unsigned char) error_line[error] >= 0x80)
+        ERR_OUT_PLAIN("The marked character is not plain ASCII. Type it again, for example as a space, -, * or \".");
+    if (iErrOffset > 0)
+        for (const char *command : {"vertex ", "srideal ", "ambientcohom ", "monomialfile ", "subvariety ", "monad ", "action ", "cohom ", "equivariantcohom "})
+            if (!input.compare(min((size_t) iErrOffset, input.length()), string(command).length(), command))
+                ERR_OUT_PLAIN("Probably the ; before this command is missing.");
 }
 
 
@@ -677,7 +684,8 @@ bool CInputFile::ParseCohomCommand(CTokenizer &tok, bool equivariant)
         }
         else
         {
-            ERR_OUT("Unknown bundle '" << request.name << "'.");
+            ERR_OUT("Unknown bundle '" << request.name << "'. The names are O, HodgeDiamond, EndTangent, EndMonad, Tangent, Cotangent, "
+                    "Monad, DualMonad and powers of the last four such as Lambda2Tangent.");
             return false;
         }
     }

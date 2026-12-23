@@ -288,7 +288,7 @@ bool CTokenizer::ReadNextToken()
     // Then we read the next token
     if (pCurChar[0] == '"')
         return ReadString();
-    if (IS_DIGIT(pCurChar[0]) || ((pCurChar[0] == '-') && IS_DIGIT(pCurChar[1])))
+    if (IS_DIGIT(pCurChar[0]) || ((pCurChar[0] == '-' || pCurChar[0] == '+') && IS_DIGIT(pCurChar[1])))
         return ReadInteger();
     if (IS_ALPHA(pCurChar[0]))
         return ReadWord();

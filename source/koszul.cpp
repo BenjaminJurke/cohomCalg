@@ -582,6 +582,12 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
     const Charges &twist = request.charges;
     const bool twisted = count(twist.begin(), twist.begin() + numCharges, 0) != ptrdiff_t(numCharges);
     result.name = id.RequestName(request);
+    // V = L^(n-1) V* x det V for the rank n. Get uses this up to rank three.
+    const auto useDualPower = [&](const Charges &own)
+    {
+        if ((!more && !request.generic) || rank <= 3) return;
+        Optional([&]() { RequireEqual(Get(BUNDLE, own), Get(POWER_DUAL, Combine(own, determinant, 1), rank - 1)); });
+    };
     // The symmetries of the Hodge numbers fix more unknowns for the tangent bundle.
     switch (request.type)
     {
@@ -590,19 +596,21 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
             break;
         case CInternalData::BUNDLE:
         case CInternalData::DUAL_BUNDLE:
+        {
             if (isTangent && !twisted) HodgeNumbers(2, twist);
             result.rows.push_back(Get(request.type == CInternalData::BUNDLE ? BUNDLE : BUNDLE_DUAL, twist));
-            // V = L^(n-1) V* x det V for the rank n. Get uses this up to rank three.
-            if ((more || request.generic) && rank > 3)
-                Optional([&]()
-                {
-                    const Charges own = request.type == CInternalData::BUNDLE ? twist : Combine(canonical, twist, -1);
-                    RequireEqual(Get(BUNDLE, own), Get(POWER_DUAL, Combine(own, determinant, 1), rank - 1));
-                });
+            const Charges dual = Combine(canonical, twist, -1);
+            // The dual of T x K is the cotangent bundle.
+            if (isTangent && request.type == CInternalData::BUNDLE &&
+                count(dual.begin(), dual.begin() + numCharges, 0) == ptrdiff_t(numCharges)) HodgeNumbers(2, dual);
+            useDualPower(request.type == CInternalData::BUNDLE ? twist : dual);
             break;
+        }
         case CInternalData::POWER_OF_DUAL:
             if (isTangent && !twisted) HodgeNumbers(max<size_t>(request.power, dimS / 2) + 1, twist);
             result.rows.push_back(Get(POWER_DUAL, twist, request.power));
+            if (request.power == 1) useDualPower(Combine(canonical, twist, -1));
+            else if (request.power + 1 == rank) useDualPower(Combine(twist, determinant, -1));
             break;
         case CInternalData::POWER:
         {
@@ -625,6 +633,7 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
             }
             // The sequences for V itself can fix more unknowns.
             if (power == 1) RequireEqual(result.rows[0], Get(BUNDLE, twist));
+            else if (power + 1 == rank) useDualPower(Combine(canonical, other, -1));
             break;
         }
         case CInternalData::ENDOMORPHISMS:
@@ -762,8 +771,11 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
         if (out[i].ranges.empty()) continue;
         const size_t rank = request.tangent ? id.GetDimension() - id.GetEquations().size() :
             id.GetMonadCharges().size() - id.GetMonadConstraints().size() - size_t(id.GetMonadTrivial());
-        const bool plain = request.type == CInternalData::BUNDLE || request.type == CInternalData::DUAL_BUNDLE;
-        if (!out[i].incomplete && (!plain || rank <= 3 || request.generic)) continue;
+        // V, V*, L^1 and L^(n-1) use the relation V = L^(n-1) V* x det V only then.
+        const bool isPower = request.type == CInternalData::POWER || request.type == CInternalData::POWER_OF_DUAL;
+        const bool related = request.type == CInternalData::BUNDLE || request.type == CInternalData::DUAL_BUNDLE ||
+            (isPower && (request.power == 1 || size_t(request.power) + 1 == rank));
+        if (!out[i].incomplete && (!related || rank <= 3 || request.generic)) continue;
         open.push_back(request);
         places.push_back(i);
     }

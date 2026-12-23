@@ -497,7 +497,7 @@ namespace
                     break;
                 case LatticeCounter::INFINITE:
                     error = "ERROR: Infinitely many rational functions with denominator " + id.Int64ToCoordProduct(support) +
-                            " - is your input geometry valid?";
+                            " - is your input geometry valid? The ideal does not belong to a complete fan. Probably a generator is wrong or too short.";
                     return true;
                 case LatticeCounter::TOO_LARGE:
                     error = dimensionTooLarge;

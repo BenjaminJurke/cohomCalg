@@ -744,6 +744,23 @@ ambientcohom O(0,0,0);
                                    2, 'monomialfile "x;', 13)
         self.assertIn("ERROR: String without closing quotation mark.", stderr)
 
+    def test_hints_for_syntax_errors(self):
+        # Characters from a copied text can look like the right ones: a minus sign, a space and a semicolon.
+        for line in (f"ambientcohom O({chr(0x2212)}2);", f"cohom{chr(0xa0)}Tangent;", f"ambientcohom O(1){chr(0x37e)}"):
+            result = self.invoke(self.PLANE + line, "--integrated", "--nomonomfile")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("The marked character is not plain ASCII.", result.stderr)
+        semicolon = "Probably the ; before this command is missing."
+        for text in (self.PLANE + "subvariety [(3)]\ncohom Tangent;", self.PLANE.replace(";", "", 1) + "ambientcohom O(1);"):
+            result = self.invoke(text, "--integrated", "--nomonomfile")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(semicolon, result.stderr)
+        for text in (self.PLANE + "cohom Tangent Tangent;", self.PLANE + "cohoms Tangent;"):
+            stderr = self.invoke(text, "--integrated", "--nomonomfile").stderr
+            self.assertNotIn(semicolon, stderr)
+            self.assertNotIn("ASCII", stderr)
+        self.assertEqual(self.dimensions(self.PLANE + "ambientcohom O(+2);"), [[6, 0, 0]])
+
     def test_multiline_syntax_errors(self):
         vertices = "vertex a | GLSM: (1);\nvertex b | GLSM: (1);\n"
         request = "\nambientcohom O(0);"
@@ -896,7 +913,7 @@ ambientcohom O(0,0,0);
             (self.PLANE + "cohom EndMonad;", [], "The bundle 'EndMonad' needs a 'monad' command."),
             (self.PLANE + "subvariety [(1),(1),(1)]; cohom O(1);", [], "The subvariety has more equations than the dimension"),
             (self.PLANE + "cohom Lambda10Tangent;", [], "Unknown bundle 'Lambda10Tangent'."),
-            (self.PLANE + "cohom tangent;", [], "Unknown bundle 'tangent'."),
+            (self.PLANE + "cohom tangent;", [], "Unknown bundle 'tangent'. The names are O, HodgeDiamond, "),
             (line + "monomialfile on; ambientcohom O(1);", [], "Could not recognize option 'on'."),
             (line + "srideal [a*b];", [], "Multiple 'srideal' commands are forbidden."),
             (line + "monomialfile off; monomialfile off;", [], "Multiple 'monomialfile' commands are forbidden."),
@@ -947,6 +964,18 @@ ambientcohom O(0,0,0);
         line, monad = self.bundles(source, "O(1,1,1,1,1,1)", "Monad")
         self.assertEqual(line[1], ["63", "1172"])
         self.assertEqual(monad[3], "This assumes that the bundle exists, which was not completely checked")
+
+    def test_different_names_of_a_bundle(self):
+        # Bott's formula, and three names of the same bundle on a hypersurface of dimension four
+        for name in ("Cotangent", "Lambda1Cotangent"):
+            results = self.bundles(self.projective_spaces(4), name + "(1)", name + "(5)")
+            self.assertEqual([x[1] for x in results], [["0"] * 5, ["224", "0", "0", "0", "0"]])
+        for name in ("Cotangent(-1)", "Lambda1Cotangent(-1)", "Lambda3Tangent"):
+            result, = self.bundles(self.projective_spaces(5) + "subvariety [(7)];", name)
+            self.assertEqual(result[1], ["0", "0", "0", "1666", "0"], name)
+        for name in ("Tangent(0,1)", "Lambda1Tangent(0,1)"):
+            result, = self.bundles(self.projective_spaces(2, 2) + "subvariety [(3,0),(0,4)];", name)
+            self.assertEqual(result[1], ["4", "8", "4"], name)
 
     def test_results_do_not_depend_on_other_requests(self):
         source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(0)'] * 28)}],[{','.join(['(4)'] * 25)}],0;\n"
