@@ -272,7 +272,7 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
         cone.inverse.reserve(r * r);
         for (const auto &row : rows)
             for (size_t j = 0; j < r; ++j) cone.inverse.push_back(uint32_t(row[r+j]));
-        cones.push_back(move(cone));
+        cones.push_back(std::move(cone));
         return;
     }
     for (size_t i : List(next & ~excluded))

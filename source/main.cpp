@@ -44,10 +44,11 @@ using namespace std;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
+static set<string> printedWarnings;
+
 void PrintWarning(const string &text)
 {
-    static set<string> printed;
-    if (printed.insert(text).second) ERR_OUT_PLAIN("WARNING: " << text);
+    if (printedWarnings.insert(text).second) ERR_OUT_PLAIN("WARNING: " << text);
 }
 
 vector<char> CBits::cBitsIn16Bits;
