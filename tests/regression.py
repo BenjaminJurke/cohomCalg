@@ -1331,6 +1331,14 @@ ambientcohom O(0,0,0);
         self.assertEqual(self.bundles(source, "Tangent(0,2)")[0][1:],
                          [["a1", "a2", "-12-a1+a2"], [["a1", "0", "23"], ["a2", "12", "36"]]])
 
+    def test_ranges_after_an_overflow(self):
+        # The numbers in the simplex method are too large here. The sequences alone give an upper bound.
+        source = self.projective_spaces(3, 6) + "subvariety [(1,0),(1,0),(0,1),(0,1)];\n"
+        before, after = self.bundles(source, "Lambda4Cotangent(-4,5)", "Lambda4Cotangent(-4,5) generic")
+        self.assertEqual(before[1], ["a1", "a2", "a3", "a4", "-123-a1+a2-a3+a4", "0"])
+        self.assertTrue(all(0 <= int(low) <= int(value) <= int(high) < 10**9 for value, (_, low, high) in zip("0 123 0 0".split(), before[2])))
+        self.assertEqual(after[1], ["0", "123", "0", "0", "0", "0"])
+
     def test_overflow_only_stops_one_request(self):
         source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(1)'] * 3000)}],[(2)],0;\n"
         results = self.bundles(source, "Monad", "Lambda9DualMonad", "Tangent")

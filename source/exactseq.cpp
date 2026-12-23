@@ -224,7 +224,21 @@ LinearForm LinearSystem::NewUnknown()
     form.terms[values.size()] = 1;
     values.push_back(form);
     solved.push_back(false);
+    limits.push_back(INT64_MAX);
     return form;
+}
+
+int64_t LinearSystem::Limit(const LinearForm &form) const
+{
+    int64_t out = max(form.constant.Ceil(), int64_t(0));
+    for (const auto &term : form.terms)
+    {
+        const int64_t factor = term.second.Ceil(), limit = limits[term.first];
+        if (factor <= 0 || !limit) continue;
+        if (limit == INT64_MAX || factor > (INT64_MAX - out) / limit) return INT64_MAX;
+        out += factor * limit;
+    }
+    return out;
 }
 
 LinearForm LinearSystem::Reduce(const LinearForm &form) const
@@ -274,6 +288,22 @@ void LinearSystem::RequireNonNegative(const LinearForm &form)
 
 void LinearSystem::RequireExact(const Cohomology &a, const Cohomology &b, const Cohomology &c)
 {
+    // Each group is at most as large as its two neighbors together.
+    const auto limit = [&](const LinearForm &group, const LinearForm &before, const LinearForm &after)
+    {
+        if (group.terms.size() != 1 || group.constant.Sign() || !(group.terms.begin()->second == Rational(1))) return;
+        const int64_t first = Limit(before), second = Limit(after);
+        int64_t &old = limits[group.terms.begin()->first];
+        if (first < INT64_MAX - second) old = min(old, first + second);
+    };
+    const LinearForm zero;
+    for (size_t i = 0; i < a.size(); ++i)
+    {
+        limit(a[i], i ? c[i-1] : zero, b[i]);
+        limit(b[i], a[i], c[i]);
+        limit(c[i], b[i], i + 1 < a.size() ? a[i+1] : zero);
+    }
+
     LinearForm rank;
     for (size_t i = 0; i < a.size(); ++i)
         for (const LinearForm *dimension : {&a[i], &b[i], &c[i]})
@@ -407,6 +437,12 @@ vector<LinearSystem::Range> LinearSystem::GetRanges(const vector<LinearForm> &fo
         {
             // The weaker range is true as well.
             simplex.reset();
+        }
+        const int64_t limit = Limit(form);
+        if (!range.bounded && limit < INT64_MAX)
+        {
+            range.high = limit;
+            range.bounded = true;
         }
         ranges.push_back(range);
     }

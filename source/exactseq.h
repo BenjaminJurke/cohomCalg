@@ -57,8 +57,11 @@ class LinearSystem
 {
     std::vector<LinearForm> values;       // of each unknown, in terms of the free ones before it
     std::vector<bool> solved;
+    std::vector<int64_t> limits;          // upper bounds of the unknowns, or INT64_MAX
     std::vector<LinearForm> positive;     // these are not negative
     bool consistent = true;
+
+    int64_t Limit(const LinearForm &form) const;
 
   public:
     struct Range
@@ -80,7 +83,8 @@ class LinearSystem
     void Simplify();
 
     bool IsConsistent() const { return consistent; }
-    // Without an upper bound, the numbers were too large for the calculation.
+    // The ranges of forms as they were built from the unknowns. If the numbers are
+    // too large for the calculation, the range is weaker or has no upper bound.
     std::vector<Range> GetRanges(const std::vector<LinearForm> &forms) const;
 };
 

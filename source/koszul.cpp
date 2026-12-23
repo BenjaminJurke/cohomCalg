@@ -665,8 +665,8 @@ CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
         row.resize(dimS + 1);
         for (auto &entry : row)
         {
-            const LinearForm form = system.Reduce(entry);
-            LinearForm rest = form, value;
+            const LinearForm original = entry;
+            LinearForm rest = system.Reduce(entry), value;
             for (const auto &step : steps)
             {
                 const auto term = rest.terms.find(step.pivot);
@@ -688,7 +688,7 @@ CKoszul::Result CKoszul::Describe(vector<Cohomology> rows, const string &name)
             steps.push_back(Step{rest.terms.begin()->first, scale * rest, scale * (parameterForm - value)});
             entry = parameterForm;
             result.names[parameter] = "a" + to_string(parameter + 1);
-            forms.push_back(form);
+            forms.push_back(original);
         }
     }
     const vector<LinearSystem::Range> ranges = system.GetRanges(forms);
