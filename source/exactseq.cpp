@@ -88,6 +88,26 @@ class Simplex
     vector<size_t> basic, others;    // others[0] is not used
     map<size_t, size_t> index;       // of the unknowns
     bool feasible = true;
+    // The values at the solutions that have been found on the way
+    vector<bool> positiveSomewhere;  // of the inequalities
+    vector<int64_t> lowest, highest; // whole numbers between those of an unknown
+
+    void NoteValues()
+    {
+        for (size_t j = 1; j < others.size(); ++j)
+            if (others[j] < others.size()) NoteValue(others[j], 0);
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (basic[i] < others.size())
+                NoteValue(basic[i], rows[i][0]);
+            else if (rows[i][0].Sign() > 0)
+                positiveSomewhere[basic[i] - others.size()] = true;
+    }
+
+    void NoteValue(size_t variable, const Rational &value)
+    {
+        lowest[variable] = min(lowest[variable], value.Ceil());
+        highest[variable] = max(highest[variable], value.Floor());
+    }
 
     void Pivot(size_t r, size_t c, vector<Rational> &objective)
     {
@@ -165,9 +185,23 @@ class Simplex
                 const size_t c = Choose(rows[r]);
                 feasible = c && Increase(c, r, none);
             }
+        if (!feasible) return;
+        positiveSomewhere.resize(rows.size(), false);
+        lowest.resize(others.size(), INT64_MAX);
+        highest.resize(others.size(), INT64_MIN);
+        NoteValues();
     }
 
     bool IsFeasible() const { return feasible; }
+
+    // These can be true without a calculation of the maximum. Then the
+    // inequality is not an equation and the unknown has several possible values.
+    bool IsPositiveSomewhere(size_t inequality) const { return positiveSomewhere[inequality]; }
+    bool HasSeveralValues(size_t unknown) const
+    {
+        const size_t variable = index.at(unknown);
+        return highest[variable] > lowest[variable];
+    }
 
     // Returns false without a maximum. Every unknown of the form has to
     // appear in the inequalities, or the maximum does not exist.
@@ -193,7 +227,10 @@ class Simplex
             }
         }
         while (const size_t c = Choose(objective))
+        {
             if (!Increase(c, rows.size(), objective)) return false;
+            NoteValues();
+        }
         out = objective[0];
         return true;
     }
@@ -413,10 +450,11 @@ void LinearSystem::Simplify()
                     return;
                 }
                 Rational value;
-                for (const auto &form : part)
-                    if (simplex.Maximum(form, value) && !value.Sign()) zero.push_back(form);
+                for (size_t i = 0; i < part.size(); ++i)
+                    if (!simplex.IsPositiveSomewhere(i) && simplex.Maximum(part[i], value) && !value.Sign()) zero.push_back(part[i]);
                 for (size_t unknown : own)
                 {
+                    if (simplex.HasSeveralValues(unknown)) continue;
                     LinearForm x;
                     x.terms[unknown] = 1;
                     Rational low;

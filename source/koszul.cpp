@@ -651,7 +651,10 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
                 Cohomology row = Get(POWER_DUAL, Combine(canonical, twist, -1), power);
                 reverse(row.begin(), row.begin() + ptrdiff_t(dimS) + 1);
                 result.rows.push_back(row);
-                Optional([&]() { RequireEqual(row, Get(POWER_DUAL, other, rank - power)); });
+                if (more || rank <= 5)
+                    Optional([&]() { RequireEqual(row, Get(POWER_DUAL, other, rank - power)); });
+                else
+                    incomplete = true;    // The other power can lead to a very large system.
             }
             // The sequences for V itself can fix more unknowns.
             if (power == 1) RequireEqual(result.rows[0], Get(BUNDLE, twist));
