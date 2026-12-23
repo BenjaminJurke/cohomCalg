@@ -423,6 +423,7 @@ a resolution.
 ```
 ```output
     dim H^i(S; Tangent) = (0, 83, 1, 0)
+        This is a singular space without a resolution
 ```
 Resolve the singularities by a new coordinate $x_6$, and the program finds $(0,86,2,0)$.
 ```input
@@ -439,7 +440,7 @@ cohom Tangent;
 
 #pagebreak()
 = Warnings and assumptions <warnings>
-#lead[Warnings go to standard error. Read them before you use the numbers. The results themselves contain a short remark if they rest on something that the program could not check.]
+#lead[Warnings go to standard error. Read them before you use the numbers. The results themselves contain a short remark if $S$ is empty, an orbifold or singular, or if they rest on something that the program could not check.]
 
 #tab((1.25fr, 2.2fr), ([The warning says that], [Consequence]),
   [$S$ is empty], [General equations have no common solution. All dimensions vanish.],
@@ -495,7 +496,7 @@ Errors in the input or in an `ambientcohom` request still produce the single rep
 The notebook is no longer needed, because `cohom` and `equivariantcohom` compute all its bundles. It remains in the source tree as `bin/cohomCalg Koszul extension v0.3.nb` and still works with this version of the program. Use it if you have older calculations, or to display the single exact sequences.
 
 == From the notebook to the statements
-`ci` stands for the list of the equations. In the program, the statement `subvariety` contains it.
+The equations are not a part of these requests. The statement `subvariety` contains them.
 #tab((1.45fr, 1.6fr), ([Type in the notebook], [Statement]),
   [`"LineBundle"`], [`cohom O(2,8);`],
   [`"TangentBundle"`, `"CotangentBundle"`], [`cohom Tangent;` `cohom Cotangent;`],
