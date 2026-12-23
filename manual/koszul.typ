@@ -160,10 +160,10 @@ monad [( 1, 0 ), ( 0, 1 ), ( 0, 1 ), ( 0, 1 ), ( 0, 2 )],
 ```
 ```output
     dim H^i(S; Monad) = (0, 101, 1, 0)
-
-    dim H^i(S; DualMonad) = (0, 1, 101, 0)
+        This assumes that the bundle exists, which was not
+        completely checked
 ```
-Here the charges alone fix all dimensions. The program knows that $Lambda^2 V = V^*$ for this bundle.
+Here the charges alone fix all dimensions, and $V^*$ has $(0,1,101,0)$. With two maps the program cannot tell whether $beta alpha = 0$ is possible, and the results say so.
 
 == Does the bundle exist?
 Not every list of charges belongs to a bundle. Save the geometry without the other statements as `wcp.in` and try $r=2$.
@@ -197,7 +197,7 @@ Ask for the endomorphisms $T_S times.o T_S^*$ of the tangent bundle of the quint
         1 <= a1 <= 25
         224 <= a2 <= 498
 ```
-The letters `a1` and `a2` stand for unknown dimensions. The same letter means the same number everywhere in one result. Other results use the letters again for different numbers. The actual value lies in the range, but not every number of the range has to occur for some choice of the equations. An entry such as `100+a1` follows from the parameter. If there is no upper bound, the program only prints the lower one.
+The letters `a1` and `a2` stand for unknown dimensions. The same letter means the same number everywhere in one result. Other results use the letters again for different numbers. The actual value lies in the range, but not every number of the range has to occur for some choice of the equations. An entry such as `100+a1` follows from the parameter. For very large numbers the printed range can be wider than the sequences require.
 
 == Simple bundles
 A bundle is simple if all its global endomorphisms are multiples of the identity. This holds for stable bundles, such as the tangent bundle of the quintic. State this with the word `simple`.
@@ -207,8 +207,10 @@ A bundle is simple if all its global endomorphisms are multiples of the identity
 ```output
     dim H^i(S; EndTangent) = (1, a1, a1, 1)
         224 <= a1 <= 474
+        This assumes that the bundle is simple, which was not
+        completely checked
 ```
-The result is only valid if the bundle is simple. The exact sequences cannot confirm it. If they exclude it, the answer is `The bundle is not simple.`
+The exact sequences cannot confirm this assumption. If they exclude it, the answer is `The bundle is not simple.` Together with `generic`, the program finds it out itself.
 
 == What to do with a range
 - Compare the range with a condition from geometry or physics. The bounds hold for every smooth $S$ with these charges and for all maps that define the bundle.
@@ -285,7 +287,7 @@ Without `subvariety` the bundle lives on $X$. With `wcp.in` from #see(<monads>) 
 ```
 
 == Limits
-All characters together can number up to 10,000. Permutations of the coordinates are not available, and neither are actions on a monad bundle.
+All characters together can number up to 10,000. Charges in the hundreds can take much longer with an action than without it. Permutations of the coordinates are not available, and neither are actions on a monad bundle.
 
 #pagebreak()
 = A character check on dP₃ <charactercheck>
@@ -437,15 +439,17 @@ cohom Tangent;
 
 #pagebreak()
 = Warnings and assumptions <warnings>
-#lead[Warnings go to standard error. Read them before you use the numbers.]
+#lead[Warnings go to standard error. Read them before you use the numbers. The results themselves contain a short remark if they rest on something that the program could not check.]
 
 #tab((1.25fr, 2.2fr), ([The warning says that], [Consequence]),
   [$S$ is empty], [General equations have no common solution. All dimensions vanish.],
   [$S$ is not a complete intersection], [Its dimension is too large. There is an error in place of a result.],
-  [$S$ is singular], [Line bundles are still correct. For the tangent bundle, its powers and endomorphisms and the Hodge numbers there is an error in place of a result.],
+  [$S$ is singular], [Line bundles and monads are still correct. For the tangent bundle, its powers and endomorphisms and the Hodge numbers there is an error in place of a result.],
   [the ambient space is singular], [$S$ contains singular points of $X$. The results belong to the singular space.],
+  [$S$ contains a divisor of singular points], [A group fixes this divisor of $S$. The tangent bundle is that of the orbifold, not of the variety $S$.],
   [the charges of the other coordinates only generate a sublattice], [The results belong to an orbifold with a group that fixes a divisor.],
-  [the check is not complete], [The fan or the polynomials are too large, all charges together only generate a sublattice, or the ideal does not belong to a complete simplicial fan.],
+  [the fan is not complete and simplicial], [Line bundles are correct if the fan is at least complete. For the tangent bundle and the Hodge numbers there is an error in place of a result.],
+  [the check is not complete], [The fan, the polynomials or the numbers are too large.],
 )
 
 == How the test works
@@ -453,9 +457,8 @@ $X$ splits into the orbits of a torus, one for each cone of the fan. On each orb
 
 == What remains your task
 - The test is about general equations. Special equations of the same degrees can define a singular $S$.
-- The charges have to describe a complete simplicial fan as on #see(<formula>).
-- The maps of a monad need the full rank at each point of $S$. The program tests this in the same way for general polynomials as entries, and it prints an error if no maps have the full rank. For $r>0$ with a second list it tests $alpha$ and $beta$ separately and does not know whether there are such maps with $beta alpha = 0$.
-- The word `simple` is your own statement.
+- The charges and the ideal have to describe the intended fan, see #see(<formula>). The program only notices if this fan is impossible or not complete and simplicial.
+- The maps of a monad need the full rank at each point of $S$. The program tests this in the same way for general polynomials as entries, and it prints an error if no maps have the full rank. For $r>0$ with a second list it tests $alpha$ and $beta$ separately and does not know whether there are such maps with $beta alpha = 0$. The results contain a remark then.
 - If the sequences have no solution at all, one of the assumptions fails. The program prints this in place of a result.
 
 #pagebreak()
@@ -475,9 +478,11 @@ Each `cohom` request gives a list of the name, the dimensions and the ranges of 
 ./cohomcalg --integrated examples/WCP111113.in
 ```
 ```output
-{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}}}
+{"EndMonad",{a1,a2,a2,a1},{{a1,1,41},{a2,238,540}},
+"This assumes that the bundle exists, which was not completely
+checked"}
 ```
-A range contains the parameter, the smallest and the largest value. The largest value can be `Infinity`. After a calculation with `generic` a fourth entry contains the note from the usual output. If a single request fails, the others are still there, and the list contains the reason in place of the dimensions. The exit code is 0 then.
+A range contains the parameter, the smallest and the largest value. If the numbers are too large for the calculation, the largest value can be `Infinity`. A fourth entry contains the remarks from the usual output if there are any. If a single request fails, the others are still there, and the list contains the reason in place of the dimensions. The exit code is 0 then.
 ```
 {"Monad",{False,"There is no bundle for the charges ..."}}
 ```

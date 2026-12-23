@@ -73,7 +73,7 @@ The canonical class is minus the sum of the four columns, $K_X=(-3,-2)$. The fir
 
 #pagebreak()
 = Input language <syntax>
-Input consists of case-sensitive statements terminated by `;`. Spaces, tabs and line breaks may separate tokens. In a file, `%` starts a comment that extends to the end of the line. Leave comments out of `--in` arguments.
+Input consists of case-sensitive statements terminated by `;`. Spaces, tabs and line breaks may separate tokens. A `%` starts a comment that extends to the end of the line. Save the file as plain text or UTF-8.
 
 == Coordinates and charges
 ```
@@ -102,14 +102,14 @@ Write an uppercase letter `O` and $r$ signed integer charges for each divisor. I
   [Each charge or twist component], [From $-1,048,576$ to $+1,048,576$ inclusive],
   [Requests and file length], [Up to 1,024 requests and fewer than 10,000 lines],
 )
-#caption[The parser checks syntax and sizes. It assumes that the charges are independent and describe the specified fan. It cannot certify completeness, smoothness or the Cartier property.]
+#caption[Dependent charges are an error, and so is an ideal that is impossible for them, for example because a generator is missing. For other ideals that do not belong to a complete simplicial fan there usually is a warning. The program does not check the Cartier property.]
 
 #pagebreak()
 = Command line reference <options>
 ```
 cohomcalg [options] [inputfile] [> outputfile]
 ```
-Put the filename last. If opening it fails, the program tries appending `.in`. The shell handles output redirection. On Linux, use `./cohomcalg` to run the executable in the current directory. With no arguments or `--help` the program prints a usage summary.
+Put the filename last. If opening it fails, the program tries appending `.in`. A name that cannot be opened is an error, also together with `--in`. The shell handles output redirection. On Linux, use `./cohomcalg` to run the executable in the current directory. With no arguments or `--help` the program prints a usage summary.
 
 #tab((1.05fr, 2.75fr), ([Option], [Effect]),
   [`--in="..."`], [Append statements after the file or supply all input directly. Combine additions into one argument. Only the last `--in` is retained.],
@@ -120,11 +120,11 @@ Put the filename last. If opening it fails, the program tries appending `.in`. T
   [`--showtime`], [Report timing for the two stages even for short runs.],
   [`--showbits`], [Include internal coordinate masks in diagnostic listings.],
   [`--integrated`], [Emit compact results for external programs. See #see(<output>).],
-  [`--mathematica`], [Print additional assignments for the historical script.],
+  [`--mathematica`], [Print additional assignments with the `ambientcohom` results for the historical script.],
   [`--maxverts=N`], [Set a coordinate limit. Accepts 2–64, with a separate hard limit of 63 coordinates.],
   [`--maxsrgens=N`], [Set a generator limit from 1 to 63.],
   [`--maxcohoms=N`], [Set a request limit from 1 to 1,024. Versions before v0.41 reject values above 64.],
-  [`--threads=N`], [Compute up to N requests at the same time, from 1 to 256. The default is 1.],
+  [`--threads=N`], [Count the monomials of up to N line bundles at the same time, from 1 to 256. The default is 1.],
 )
 #caption[These values are plain decimal numbers. Versions before v0.42 ignore anything after the leading digits.]
 
@@ -172,4 +172,4 @@ run = subprocess.run(
 if not run.stdout.startswith("{True,"):
     raise ValueError(run.stderr or run.stdout)
 ```
-#note("Check both streams.", warn: true)[An invalid option, input or calculation produces `{False,"..."}` with the reason on stderr. Versions before v0.42 leave stdout empty in some of these cases, and so does a run that is killed. Treat a nonzero exit as a failure. Integrated mode suppresses verbose listings and timings. Combining it with `--mathematica` adds text before the result.]
+#note("Check both streams.", warn: true)[An invalid option, input or calculation produces `{False,"..."}` with the reason on stderr. Versions before v0.42 leave stdout empty in some of these cases, and so does a run that is killed. Treat a nonzero exit as a failure. This includes output that could not be written, for example to a full disk. Integrated mode suppresses verbose listings and timings. Combining it with `--mathematica` adds text before the result.]

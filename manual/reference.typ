@@ -47,20 +47,22 @@ Run `make clean` before changing compilers or build flags.
 == v0.50 · 23 December 2026
 - The program computes bundles on complete intersections itself, see #see(<bundles>). The new statements are `subvariety`, `monad`, `action`, `cohom` and `equivariantcohom`.
 - The word `generic` asks for the dimensions for general equations, where the exact sequences leave them open. The word `simple` states that a bundle is simple.
-- The geometry is checked. There are warnings or errors if $S$ is empty, singular or not a complete intersection, and if no bundle belongs to the charges of a monad.
+- The geometry is checked. There are warnings or errors if $S$ is empty, singular or not a complete intersection, and if no bundle belongs to the charges of a monad. Results name the assumptions that were not checked.
+- An ideal that is impossible for the charges is an error, and so are dependent charges. If a generator is missing, earlier versions often print wrong numbers without a message.
 - If a single bundle request fails, the results of the others are still printed.
+- An input file that cannot be opened is an error even with `--in`, and so is output that cannot be written. Files with a byte order mark or CR line breaks work. Error messages name the wrong value or the coordinates concerned.
 - `Quintic.in` contains the quintic itself. `WCP111113.in` and `Fourfold.in` are new examples.
 - The Koszul extension for Mathematica is no longer needed. It still works with this version, see #see(<notebook>).
 
 == v0.42 · 22 December 2026
-- Large fans, products, batches and degrees are much faster. The solver splits the Stanley–Reisner ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula.
+- Large fans, products, batches and degrees are much faster. The solver splits the ideal into independent parts, skips supports for a known reason and counts the last two coordinates with a closed formula.
 - The option `--threads=N` computes up to `N` requests at the same time. Timings show the elapsed time instead of the processor time.
 - The Linux builds no longer reduce integers beyond 64 bits without a message. Such integers and unterminated strings are syntax errors on every platform.
 - A `monomialfile` statement no longer overwrites a file of another kind. A file that does not fit the ideal is recomputed. No file is written if reading it would take longer than the calculation.
-- Skewed bases of the charges, charges without a coefficient of ±1 and classes without any monomial rarely lead to an overflow. An ideal that does not belong to a complete fan gives a clear error.
+- Skewed bases of the charges, charges without a coefficient of ±1 and classes without any monomial rarely lead to an overflow.
 - Counts beyond 64 bits and any other overflow in PolyLib end with an error message, and so does running out of memory. With `--integrated`, invalid options and missing files also produce a `{False,...}` reply.
 - `--maxverts`, `--maxsrgens` and `--maxcohoms` reject values such as `12.5`. Errors in statements of several lines show the right line. `--help` returns the exit code 0.
-- The Koszul extension gives correct results for equivariant line bundles, for several monad bundles, for endomorphisms on spaces with a nontrivial canonical class and for line bundles that it confused with earlier results. It rejects actions that permute coordinates, stops on invalid input and shows the error replies of the program.
+- The Koszul extension gives correct results for equivariant line bundles, for several monad bundles, for endomorphisms on spaces with a nontrivial canonical class and for line bundles that it confused with earlier results. It rejects actions that permute coordinates and stops on invalid input.
 - There are builds for Linux on RISC-V and for macOS. The Visual Studio project supports current versions. The tests also run with sanitizers.
 
 == v0.41 · 17 December 2026
@@ -88,9 +90,9 @@ Run `make clean` before changing compilers or build flags.
 )
 
 == What has been checked
-The regression tests of the source code cover cancellation, duality, intermediate files, large counts, limits and failures. They also run the commands of this manual for bundles. The following independent checks were carried out in addition. They cannot rule out errors on other inputs.
+The regression tests also run the commands of this manual for bundles. The following independent checks were carried out in addition. They cannot rule out errors on other inputs.
 
-- *v0.40, revision `c8469a6`.* Across the seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets, counted separately for each input. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
+- *v0.40.* For seven distributed inputs and two blowup examples, direct augmented simplicial homology agreed with the solver for all 50,584 coordinate subsets. Of 6,990 supports with a nonzero group, 200 contributed in two degrees. Their alternating sums vanished in 182 cases.
 - *v0.42.* A separate Python program computed the homology and counted the exponents of 300,507 requests on random products, blowups, bundles, weighted and other geometries. None was wrong. Of those with extreme numbers, 207 ended with an error and 28 took too long. Both complexes and v0.41 gave the same factors on random blowups.
 - *v0.50.* Separate programs computed about 5,400 Euler characteristics of bundles and 8,200 for single characters of an action. Linear algebra with explicit random equations gave about 470 single dimensions. The only five deviations were bundles that need other maps than polynomials. The program prints a warning for them.
 

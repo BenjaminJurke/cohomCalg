@@ -924,10 +924,10 @@ ambientcohom O(0,0,0);
     def test_checks_of_a_monad_that_overflow(self):
         # Twenty polynomials always have a common zero on this space.
         source = self.projective_spaces(34) + f"monad [{','.join(['(-20)'] * 20)}],[(15)],0;\n"
-        self.assertEqual(self.bundles(source, "Monad")[0][3], "This assumes that the bundle exists, which was not completely checked")
-        warnings = self.warnings(source + "cohom Monad;")
-        self.assertRegex(warnings, "did not check that the map to the line bundles of the second list .* because the dimensions for O")
-        self.assertRegex(warnings, "did not check the exterior powers of the monad, because the dimensions for O")
+        result = subprocess.run([str(EXE), "--integrated", "--in=" + source + "cohom Monad;"], capture_output=True, encoding="utf-8", timeout=300)
+        self.assertIn('{},"This assumes that the bundle exists, which was not completely checked"}', result.stdout)
+        self.assertRegex(result.stderr, "did not check that the map to the line bundles of the second list .* because the dimensions for O")
+        self.assertRegex(result.stderr, "did not check the exterior powers of the monad, because the dimensions for O")
 
     def test_simple_bundles(self):
         # The tangent bundle of a product is not simple, which only the calculation notices.

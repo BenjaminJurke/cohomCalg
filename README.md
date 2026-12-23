@@ -50,7 +50,7 @@ The [SU(8) example](bin/P31SU8.in) has 39 Stanley–Reisner generators and 549,7
 4. **Skip empty supports.** If a support admits no monomial of the requested degree, the [lattice counter](source/lattice.cpp) finds out which of its signs are responsible. Every other support with the same signs in these places is skipped. For the trivial bundle on the SU(8) fan, the solver looks at 38 of 4,472 supports.
 5. **Count the monomials.** The counter solves the charge equations over the integers once per divisor. It projects inequalities and counts integer solutions as it restores the variables. The last two coordinates have a closed formula, and repeated partial counts are looked up. PolyLib handles cases that exceed the counter's arithmetic or size limits.
 
-On an x64 workstation, 300 requests on the SU(8) fan took 8.3 seconds with v0.41 and 0.08 seconds with v0.42. For large batches, `--threads=N` computes up to `N` requests at the same time. The default is one.
+On an x64 workstation, 300 requests on the SU(8) fan took 8.3 seconds with v0.41 and 0.08 seconds with v0.42. For large batches, `--threads=N` counts the monomials for up to `N` line bundles at the same time. The default is one.
 
 To time the full calculation in an extracted Linux release, run `./cohomcalg --nomonomfile --showtime examples/P31SU8.in`. The expected dimensions are `(1, 0, 0, 0, 0, 0)`. Use `--verbose1` to see the numbers for each part or `--verbose2` for the supports counted by each method. Existing `.monoms` files from v0.33 and later remain compatible.
 
@@ -136,7 +136,7 @@ The manual contains a [detailed changelog](#documentation) since v0.33.
 
 # Known bugs & Shortcomings
 
-The native program accepts up to 63 coordinates and 63 Stanley–Reisner generators. The number of distinct unions can still grow exponentially within one independent part of the ideal. If the program asks `is your input geometry valid?`, check that the ideal belongs to a complete fan and that the GLSM charges are independent. The computation uses fixed-width 64-bit integers, so very large charges, counts or intermediate values can exceed its range and end the calculation with an error.
+The native program accepts up to 63 coordinates and 63 Stanley–Reisner generators. The number of distinct unions can still grow exponentially within one independent part of the ideal. If the program reports that the Stanley–Reisner ideal does not belong to a toric variety, or asks `is your input geometry valid?`, check that no generator of the ideal is missing or wrong. The computation uses fixed-width 64-bit integers, so very large charges, counts or intermediate values can exceed its range and end the calculation with an error.
 
 
 # License & Proper Citation
