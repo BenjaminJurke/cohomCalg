@@ -131,7 +131,7 @@ Cohomology CKoszul::OnX(const Twists &twists)
         if (ambient.collecting)
         {
             ambient.needed.insert(entry.first);
-            if (maxKnown == SIZE_MAX) ambient.largest = max(ambient.largest, Largest(entry.first));
+            if (maxKnown == SIZE_MAX) largest = max(largest, Largest(entry.first));
         }
         else
         {
@@ -200,7 +200,7 @@ void CKoszul::Optional(const function<void()> &relation)
         relation();
         // It takes long to count the monomials of a very high degree.
         for (const auto &charges : ambient.needed)
-            if (Largest(charges) > max<int64_t>(100, 4 * ambient.largest)) throw overflow_error(tooManyLineBundles);
+            if (Largest(charges) > max<int64_t>(thorough ? 1000 : 100, 4 * largest)) throw overflow_error(tooManyLineBundles);
         needed.insert(ambient.needed.begin(), ambient.needed.end());
     }
     catch (const overflow_error &e)
@@ -576,6 +576,7 @@ static void AddSentence(string &text, const string &sentence)
 CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const CMonomialsList &ml, const vector<string> &remarks, bool more)
 {
     thorough = more;
+    if (more) system.SetBudget(200000000);
     Result result;
     const size_t numCharges = id.GetNumGLSMch();
     const Charges &twist = request.charges;
@@ -638,11 +639,13 @@ CKoszul::Result CKoszul::Run(const CInternalData::BundleRequest &request, const 
 
     system.Simplify();
     if (!system.IsConsistent()) throw domain_error(noSolution);
-    string note = request.generic ? UseGeneralEquations(request, result.rows, ml) : "";
+    const string generalNote = request.generic ? UseGeneralEquations(request, result.rows, ml) : "";
+    string note = generalNote;
     for (const auto &remark : remarks) AddSentence(note, remark);
     result = Describe(result.rows, result.name);
     result.isDiamond = request.type == CInternalData::HODGE_DIAMOND;
     result.note = note;
+    result.generalNote = generalNote;
     result.incomplete = incomplete;
     return result;
 }
@@ -723,6 +726,26 @@ static vector<CInternalData::BundleRequest> ListRequests(const CInternalData &id
     return requests;
 }
 
+// More relations have larger numbers, for which the simplex method can fail. The
+// ranges without them are true as well and can be better then.
+static void KeepBetterRanges(const CKoszul::Result &before, CKoszul::Result &result)
+{
+    const auto parameter = [](const LinearForm &form)
+    {
+        return form.terms.size() == 1 && !form.constant.Sign() && form.terms.begin()->second == Rational(1);
+    };
+    for (size_t p = 0; p < min(before.rows.size(), result.rows.size()); ++p)
+        for (size_t i = 0; i < min(before.rows[p].size(), result.rows[p].size()); ++i)
+        {
+            if (!parameter(before.rows[p][i]) || !parameter(result.rows[p][i])) continue;
+            const LinearSystem::Range &old = before.ranges.at(before.rows[p][i].terms.begin()->first);
+            LinearSystem::Range &range = result.ranges.at(result.rows[p][i].terms.begin()->first);
+            range.low = max(range.low, old.low);
+            if (old.bounded) range.high = range.bounded ? min(range.high, old.high) : old.high;
+            range.bounded = range.bounded || old.bounded;
+        }
+}
+
 bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vector<Result> &out)
 {
     const Requests requests = ListRequests(id);
@@ -736,18 +759,21 @@ bool CKoszul::ComputeAll(const CInternalData &id, const CMonomialsList &ml, vect
     for (size_t i = 0; i < requests.size(); ++i)
     {
         const auto &request = requests[i];
-        if (out[i].ranges.empty() || request.generic) continue;
+        if (out[i].ranges.empty()) continue;
         const size_t rank = request.tangent ? id.GetDimension() - id.GetEquations().size() :
             id.GetMonadCharges().size() - id.GetMonadConstraints().size() - size_t(id.GetMonadTrivial());
         const bool plain = request.type == CInternalData::BUNDLE || request.type == CInternalData::DUAL_BUNDLE;
-        if (!out[i].incomplete && (!plain || rank <= 3)) continue;
+        if (!out[i].incomplete && (!plain || rank <= 3 || request.generic)) continue;
         open.push_back(request);
         places.push_back(i);
     }
     vector<Result> results;
     if (open.empty() || !ComputeParts(id, ml, open, true, results)) return true;
     for (size_t i = 0; i < open.size(); ++i)
+    {
+        if (results[i].error.empty()) KeepBetterRanges(out[places[i]], results[i]);
         if (results[i].error.empty() || results[i].error == noSolution) out[places[i]] = results[i];
+    }
     return true;
 }
 
@@ -934,7 +960,10 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         else if (!general.notChecked.empty() && needsSmooth)
             assumptions.push_back("the ambient space is smooth");
         if (!request.tangent && request.type != CInternalData::LINE_BUNDLE && !monadChecked) assumptions.push_back("the bundle exists");
-        if (request.simple) assumptions.push_back("the bundle is simple");
+        // The only endomorphisms of a line bundle are functions.
+        const size_t rank = request.tangent ? id.GetDimension() - id.GetEquations().size() :
+                            id.GetMonadCharges().size() - id.GetMonadConstraints().size() - size_t(id.GetMonadTrivial());
+        if (request.simple && rank > 1) assumptions.push_back("the bundle is simple");
         if (!assumptions.empty())
         {
             string list = assumptions[0];
@@ -958,10 +987,18 @@ bool CKoszul::Compute(const CInternalData &id, const CMonomialsList &ml, const R
         }
         request.simple = true;
         request.generic = false;
-        string note = result.note;
-        result = run(request);
-        AddSentence(note, result.note);
+        const string note = result.generalNote;
+        try
+        {
+            result = run(request);
+        }
+        catch (const domain_error &)
+        {
+            throw domain_error("The bundle is not simple.");    // There was a result without this assumption.
+        }
+        const string remarks = result.note;
         result.note = note;
+        if (!remarks.empty()) AddSentence(result.note, remarks);
         return result;
     };
     for (auto request : requests)

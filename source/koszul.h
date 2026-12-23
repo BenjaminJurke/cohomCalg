@@ -31,6 +31,7 @@ class CKoszul
         std::map<size_t, LinearSystem::Range> ranges;
         std::string error;                 // instead of a result
         std::string note;                  // about the calculation and its assumptions
+        std::string generalNote;           // the part of it about general equations
         bool incomplete = false;           // more relations could lead to more precise numbers
     };
 
@@ -54,6 +55,7 @@ class CKoszul
     // Limits for additional relations, see Optional
     size_t maxSteps = SIZE_MAX, maxKnown = SIZE_MAX;
     mutable size_t steps = 0;              // in Power
+    int64_t largest = 0;                   // of the charges, without additional relations
     bool thorough = false;                 // allows more of them
     bool incomplete = false;               // relations were left out because of the limits
 
@@ -66,7 +68,6 @@ class CKoszul
         std::set<Charges> needed;
         std::map<Charges, std::vector<uint64_t> > known;
         bool collecting = true;
-        int64_t largest = 0;               // of the charges, without additional relations
     };
 
     const CInternalData &id;

@@ -118,11 +118,12 @@ void CInputFile::Clear()
 static string WithoutComments(const string &text)
 {
     string out;
-    bool comment = false;
+    bool comment = false, quoted = false;
     for (char c : text)
     {
-        if (c == '%') comment = true;
-        if (c == '\n' || c == '\r') comment = false;
+        if (c == '"' && !comment) quoted = !quoted;
+        if (c == '%' && !quoted) comment = true;
+        if (c == '\n' || c == '\r') comment = quoted = false;
         if (!comment) out += c;
     }
     return out;

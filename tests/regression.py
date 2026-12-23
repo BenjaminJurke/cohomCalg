@@ -544,6 +544,13 @@ ambientcohom O(0,0);
                                    "wrong if this is not intended.$")
         note = "This assumes that the ideal belongs to a complete fan, which was not completely checked"
         self.assertEqual(self.bundles(source, "O(0,0,0,0,0)")[0][1:], [["1", "0", "0", "0"], [], note])
+        # The same kind of fan in a basis with large charges, for which the test of the ideal has too large numbers
+        charges = "-381204,390239,-390662 -283901,289690,-289971 -111453,115015,-115172 -269751,275224,-275490 -14150,14466,-14481 -14150,14466,-14481"
+        large = "".join(f"vertex x{i} | GLSM: ({q});\n" for i, q in enumerate(charges.split()))
+        large += "srideal [x0*x2,x2*x4*x5,x1*x4*x5,x1*x3];\nambientcohom O(0,0,0);"
+        result = subprocess.run([str(EXE), "--integrated", "--in=" + large], capture_output=True, encoding="utf-8", timeout=300)
+        self.assertEqual(result.stdout, "{True,{{1,0,0,0},{{0,1*1}}}}")
+        self.assertIn("do not describe a complete simplicial fan", result.stderr)
         # Serre duality does not hold for all classes on such a space, so that this is without --checkserre.
         result = subprocess.run([str(EXE), "--integrated", "--in=" + source + "cohom Tangent;"], capture_output=True, encoding="utf-8", timeout=300)
         self.assertIn('{False,"The charges and the Stanley-Reisner ideal do not describe a complete simplicial fan."}', result.stdout)
@@ -827,17 +834,29 @@ ambientcohom O(0,0,0);
                 self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid input data"}'))
                 self.assertIn(message, result.stderr)
 
+    @unittest.skipUnless(Path("/dev/stdin").exists(), "needs a file name for the standard input")
+    def test_input_from_a_pipe(self):
+        # The pipe can only be read once.
+        for comment in ("", "% long comment\n" * 5000):
+            result = subprocess.run([str(EXE), "--integrated", "--nomonomfile", "/dev/stdin"], capture_output=True, encoding="utf-8",
+                                    input=self.PLANE + comment + "ambientcohom O(1);\n", timeout=300)
+            self.assertEqual(result.stdout, "{True,{{3,0,0},{{0,1*1}}}}", result.stderr)
+
     def test_names_of_input_files(self):
         text = self.PLANE + "ambientcohom O(1);"
         # A missing file is an error even if the option --in contains everything.
         for arguments, message in ((["--in=" + text, "other"], "Could not open file 'other' or 'other.in'."),
                                    (["--in=" + text, "-integrated"], "Could not open file '-integrated'"),
+                                   (["-checkserre", self.input.name], "Command line argument 3 ('-checkserre') could not be recognized."),
                                    ([self.input.name, "--checkserre"], "The input file 'case.in' has to be the last argument"),
                                    ([], "No input file specified.")):
             with self.subTest(arguments=arguments):
                 result = self.run_file(text, *arguments)
                 self.assertEqual((result.returncode, result.stdout), (1, '{False,"Invalid command line parameters"}'))
                 self.assertIn(message, result.stderr)
+        # A comment does not start inside of a string.
+        result = self.run_file(text, '--in=monomialfile "a%20b.monoms"; % comment', self.input.name)
+        self.assertEqual(result.stdout, "{True,{{3,0,0},{{0,1*1}}}}")
         # A directory has the name without '.in'.
         self.input.with_name("case").mkdir()
         self.assertEqual(self.run_file(text, "case").stdout, "{True,{{3,0,0},{{0,1*1}}}}")
@@ -921,6 +940,27 @@ ambientcohom O(0,0,0);
             with self.subTest(request=request):
                 self.assertIn(note, self.bundles(source, request + " generic")[0][3])
 
+    def test_monad_with_too_many_entries_for_the_check(self):
+        # The program does not know the numbers of polynomials for so many pairs of charges.
+        source = self.projective_spaces(*[1] * 6) + "subvariety [(1,1,1,1,1,1),(2,1,1,1,1,1),(1,2,1,1,1,1),(1,1,2,1,1,1),(1,1,1,2,1,1)];\n"
+        source += "monad [%s],[%s],0;\n" % (",".join(f"({i},0,0,0,0,0)" for i in range(60)), ",".join(f"(30,{j},1,1,1,1)" for j in range(56)))
+        line, monad = self.bundles(source, "O(1,1,1,1,1,1)", "Monad")
+        self.assertEqual(line[1], ["63", "1172"])
+        self.assertEqual(monad[3], "This assumes that the bundle exists, which was not completely checked")
+
+    def test_results_do_not_depend_on_other_requests(self):
+        source = self.projective_spaces(4) + f"subvariety [(5)];\nmonad [{','.join(['(0)'] * 28)}],[{','.join(['(4)'] * 25)}],0;\n"
+        alone, together = self.bundles(source, "Monad"), self.bundles(source, "Monad", "O(40)")
+        self.assertEqual(alone[0][1], ["0", "1722", "0", "28"])
+        self.assertEqual(alone[0], together[0])
+
+    def test_more_relations_keep_better_ranges(self):
+        # The second calculation with more relations has larger numbers here, which are not useful.
+        source = self.projective_spaces(3, 1) + "subvariety [(4,2)];\nmonad [%s,%s],[(2,-1),(2,-1)],2;\n" % (
+            ",".join(["(2,0)"] * 12), ",".join(["(2,-1)"] * 16))
+        result, = self.bundles(source, "DualMonad(-3,4)")
+        self.assertEqual(result[1:3], [["0", "a1", "a2", "-4456-a1+a2"], [["a1", "0", "448"], ["a2", "4456", "5648"]]])
+
     def test_checks_of_a_monad_that_overflow(self):
         # With 400 and 1200 instead, the check finds that there is no such bundle.
         source = self.projective_spaces(1, 1, 1, 1, 1)
@@ -936,6 +976,14 @@ ambientcohom O(0,0,0);
         self.assertEqual(results[0][1:], [["1", "5", "0"], [], "This assumes that the bundle is simple, which was not completely checked"])
         self.assertEqual(results[1][1], ["False", "The bundle is not simple."])
         self.assertEqual(results[2][1], ["2", "6", "0"])
+        # The sequences exclude it for this bundle, but the calculation for general maps is not possible.
+        source = self.projective_spaces(1, 3) + "subvariety [(2,4)];\n"
+        results = self.bundles(source + "monad [(-1,1),(-1,1),(-1,1),(-1,1),(-1,1),(0,0),(3,6)],[(-1,4)],0;\n", "EndMonad simple", "EndMonad simple generic")
+        self.assertEqual([x[1] for x in results], [["False", "The bundle is not simple."]] * 2)
+        result, = self.bundles(source + "monad [(-1,1),(-1,1),(0,0),(0,0)],[(-1,4)],0;\n", "EndMonad simple generic")
+        self.assertEqual(result[3].count("This assumes that the bundle exists"), 1)
+        # Nothing is assumed for a line bundle.
+        self.assertEqual(self.bundles(self.projective_spaces(2) + "subvariety [(3)];", "EndTangent simple")[0], ["EndTangent", ["1", "1"], []])
         source = self.projective_spaces(4) + "subvariety [(5)];\n"
         self.assertEqual(self.bundles(source, "EndTangent simple generic")[0], ["EndTangent", ["1", "224", "224", "1"], [], self.GENERAL])
 

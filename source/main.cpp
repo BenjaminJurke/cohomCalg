@@ -23,6 +23,8 @@
 #include <cstring>
 #include <exception>
 #include <set>
+#include <sys/types.h>
+#include <sys/stat.h>
 #include "main.h"
 #include "secondarycohom.h"
 #include "rationals.h"
@@ -247,13 +249,12 @@ void CCmdLineArguments::PrintHelp()
     CONSOLE_MSG_OUT("InputFileName. See the package manual for further information.");
 }
 
-// A directory can often be opened, but not read. An empty file can.
+// A directory can often be opened, but not read. Do not open a pipe here, because that takes its data.
 static bool IsReadable(const string &strFileName)
 {
-    ifstream ifs(strFileName.c_str());
-    if (!ifs) return false;
-    ifs.peek();
-    return !ifs.bad();
+    struct stat info;
+    if (stat(strFileName.c_str(), &info) == 0 && (info.st_mode & S_IFMT) != S_IFREG) return (info.st_mode & S_IFMT) != S_IFDIR;
+    return ifstream(strFileName.c_str()).is_open();
 }
 
 bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
@@ -347,12 +348,13 @@ bool CCmdLineArguments::ParseCmdLineArguments(int argc, char *argv[])
         }
         else
         {
-            if (i < argc-1)
+            // A name with a dash in front is more likely an option with a typing error.
+            if ((i < argc-1) && (strCurArg[0] != '-'))
             {
                 ERR_OUT("The input file '" << strCurArg << "' has to be the last argument, and only one file is possible.");
                 return false;
             }
-            else
+            else if (i == argc-1)
             {
                 // The last argument is supposed to be the input file
                 string filename = strCurArg;

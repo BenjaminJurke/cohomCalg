@@ -246,13 +246,13 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
         const string names = id.Int64ToCoordProduct(cone.coordinates, ", ", "none");
         if (cone.outside.size() < r)
         {
+            const string reason = "The ideal allows " + to_string(n - cone.outside.size()) +
+                " coordinates to vanish together (" + names + "), but the dimension is only " + to_string(dimX) + ".";
+            if (notFan.empty()) notFan = reason;    // also if the search for something worse is not complete
             if (!IsCone(outside))
                 throw NotFan("The ideal allows the coordinates " + names + " to vanish together. This is not possible for these charges. "
                              "Probably a generator is missing or too long.", true);
-            const string reason = "The ideal allows " + to_string(n - cone.outside.size()) +
-                " coordinates to vanish together (" + names + "), but the dimension is only " + to_string(dimX) + ".";
             if (!onlyFan) throw NotFan(reason);
-            if (notFan.empty()) notFan = reason;    // look for something worse
             return;
         }
         if (cone.outside.size() > r)
@@ -288,7 +288,7 @@ void CGeometry::FindCones(uint64_t outside, uint64_t excluded)
 bool CGeometry::IsCone(uint64_t outside)
 {
     const vector<size_t> inside = List(id.GetCompleteUnion() & ~outside);
-    for (size_t exception = 0; exception <= inside.size(); ++exception)
+    for (size_t exception = 0; exception <= inside.size(); ++exception) try
     {
         // The relations are the combinations of the rows of charges.
         Spend(100 * n, r);
@@ -312,6 +312,10 @@ bool CGeometry::IsCone(uint64_t outside)
         system.RequireNonNegative(LinearForm(1) - sum);
         const LinearSystem::Range range = system.GetRanges({sum})[0];
         if (range.bounded && range.high == 1) return false;
+    }
+    catch (const overflow_error &)
+    {
+        // The numbers are too large to decide this. The caller prints a warning.
     }
     return true;
 }
@@ -425,7 +429,9 @@ vector<CGeometry::Polynomial> CGeometry::Choose(const vector<Charges> &charges, 
 // the coordinates outside of a maximal cone from the others, D*x = f - C*y.
 void CGeometry::FindMonomials(const Charges &charges, const function<void(const Vector &)> &add)
 {
-    const uint64_t expected = dimensions.at(charges)[0];
+    const auto known = dimensions.find(charges);
+    if (known == dimensions.end()) throw NotChecked("there are too many different charges");    // see CKoszul::HasOtherSections
+    const uint64_t expected = known->second[0];
     if (!expected) return;
     Spend(expected, 10 * n);
     const MaximalCone &cone = *min_element(cones.begin(), cones.end(), [](const MaximalCone &a, const MaximalCone &b)

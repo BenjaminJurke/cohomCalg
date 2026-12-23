@@ -82,6 +82,7 @@ namespace
 // Bland's rule avoids cycles.
 class Simplex
 {
+    uint64_t &budget;
     // Each row expresses a basic variable by the others: row[0] + sum row[j] * variable[j]
     vector<vector<Rational> > rows;
     vector<size_t> basic, others;    // others[0] is not used
@@ -92,6 +93,9 @@ class Simplex
     {
         vector<Rational> &row = rows[r];
         const Rational a = row[c];
+        const uint64_t steps = uint64_t(rows.size()) * others.size();
+        if (steps > budget) throw overflow_error("the exact sequences need too much time");
+        budget -= steps;
         for (size_t j = 0; j < row.size(); ++j) row[j] = j == c ? Rational(1) / a : -row[j] / a;
         const auto substitute = [&](vector<Rational> &other)
         {
@@ -135,12 +139,14 @@ class Simplex
     }
 
   public:
-    explicit Simplex(const vector<LinearForm> &positive)
+    Simplex(const vector<LinearForm> &positive, uint64_t &steps) : budget(steps)
     {
         others.push_back(0);
         for (const auto &form : positive)
             for (const auto &term : form.terms)
                 if (index.insert(make_pair(term.first, others.size())).second) others.push_back(others.size());
+        // This also limits the memory.
+        if (positive.size() > budget / 10 / others.size()) throw overflow_error("the exact sequences need too much time");
         for (const auto &form : positive)
         {
             vector<Rational> row(others.size());
@@ -370,7 +376,7 @@ void LinearSystem::Simplify()
             vector<LinearForm> zero;
             try
             {
-                Simplex simplex(part);
+                Simplex simplex(part, budget);
                 if (!simplex.IsFeasible())
                 {
                     consistent = false;
@@ -423,7 +429,7 @@ vector<LinearSystem::Range> LinearSystem::GetRanges(const vector<LinearForm> &fo
                 const vector<LinearForm> part = Connected(positive, f);
                 for (const auto &entry : part)
                     for (const auto &term : entry.terms) unknowns.insert(term.first);
-                simplex.reset(new Simplex(part));
+                simplex.reset(new Simplex(part, budget));
             }
             Rational value;
             if (simplex->Maximum(Rational(-1) * f, value)) range.low = max(int64_t(0), (-value).Ceil());

@@ -60,6 +60,7 @@ class LinearSystem
     std::vector<int64_t> limits;          // upper bounds of the unknowns, or INT64_MAX
     std::vector<LinearForm> positive;     // these are not negative
     bool consistent = true;
+    mutable uint64_t budget = UINT64_MAX; // entries that the simplex method can still change
 
     int64_t Limit(const LinearForm &form) const;
 
@@ -81,6 +82,9 @@ class LinearSystem
 
     // Finds the equations that follow from the inequalities.
     void Simplify();
+
+    // Results are weaker, but still true, if this is not sufficient.
+    void SetBudget(uint64_t steps) { budget = steps; }
 
     bool IsConsistent() const { return consistent; }
     // The ranges of forms as they were built from the unknowns. If the numbers are
