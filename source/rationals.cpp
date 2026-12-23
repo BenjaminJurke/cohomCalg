@@ -580,7 +580,15 @@ bool CRationals::ComputeRequest(const CInternalData &id, const CMonomialsList &m
     i32vec64 dual;
     id.GetCanonicalDivisor(dual);
     for (size_t j = 0; j < numGLSMch; ++j)
-        dual.x[j] -= divisor.x[j];
+    {
+        const int64_t charge = int64_t(dual.x[j]) - divisor.x[j];
+        if (abs(charge) > INT32_MAX)
+        {
+            messages.error = chargesTooLarge;
+            return false;
+        }
+        dual.x[j] = int32_t(charge);
+    }
     for (size_t j = 0; equivariant && j < id.GetActions().size(); ++j)
     {
         const auto &action = id.GetActions()[j];

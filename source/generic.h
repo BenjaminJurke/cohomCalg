@@ -134,6 +134,7 @@ class CGeneric
     // These depend on the prime.
     uint64_t prime, random, steps;
     size_t stored;                             // numbers in splittings
+    size_t inPolynomials;                      // numbers in them
     std::vector<Polynomial> polynomials;
     std::unordered_map<uint64_t, std::vector<std::vector<uint64_t> > > faces;
     std::map<std::pair<uint64_t, size_t>, Splitting> splittings;

@@ -428,13 +428,14 @@ bool CKoszul::HasOtherSections(const Map &map)
         number += products[k].size() * entries.size();
         if (number > maxLineBundles) throw overflow_error(tooManyLineBundles);
     }
+    // Those for k = 0 are only needed later, for the numbers of polynomials.
     bool out = false;
-    for (size_t k = 0; k <= equations.size(); ++k)
+    for (size_t k = ambient.collecting ? 0 : 1; k <= equations.size(); ++k)
         for (const auto &product : products[k])
             for (const auto &charges : entries)
             {
                 const Cohomology value = OnX(Twists{{Combine(charges, product.first, -1), 1}});
-                out = out || (k && !value[k].IsZero());
+                out = out || !value[k].IsZero();
             }
     return out;
 }
@@ -1045,13 +1046,20 @@ void CKoszul::Print(const CInternalData &id, const vector<Result> &results)
         else
         {
             MSG_OUT("    " << result.name << ", h^{p,0}, h^{p,1}, ... for p = 0, 1, ...");
-            LinearForm euler;
-            for (size_t p = 0; p < result.rows.size(); ++p)
+            for (const auto &row : result.rows) MSG_OUT("        " << RowToString(row, result.names, "  "));
+            string number;
+            try
             {
-                MSG_OUT("        " << RowToString(result.rows[p], result.names, "  "));
-                for (size_t q = 0; q < result.rows[p].size(); ++q) euler.Add(result.rows[p][q], (p + q) % 2 ? -1 : 1);
+                LinearForm euler;
+                for (size_t p = 0; p < result.rows.size(); ++p)
+                    for (size_t q = 0; q < result.rows[p].size(); ++q) euler.Add(result.rows[p][q], (p + q) % 2 ? -1 : 1);
+                number = FormToString(euler, result.names);
             }
-            MSG_OUT("        Euler characteristic " << FormToString(euler, result.names));
+            catch (const overflow_error &)
+            {
+                number = "exceeds the 64-bit range";
+            }
+            MSG_OUT("        Euler characteristic " << number);
         }
         for (const auto &range : result.ranges)
             if (range.second.bounded)

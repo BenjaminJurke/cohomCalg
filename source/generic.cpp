@@ -111,7 +111,7 @@ void CGeneric::Load(const set<Charges> &charges)
     }
     if (missing.empty()) return;
     vector<CCohomology> cohomologies;
-    if (!CRationals::ComputeCohomologies(id, ml, divisors, cohomologies, equivariant))
+    if (!CRationals::ComputeCohomologies(id, ml, divisors, cohomologies, equivariant, true))
         throw runtime_error("no result for a line bundle on the ambient space");
     for (size_t i = 0; i < missing.size(); ++i) swap(bundles[missing[i]].cohomology, cohomologies[i]);
 }
@@ -123,9 +123,12 @@ const CGeneric::LineBundle &CGeneric::List(const Charges &charges)
     if (bundle.listed) return bundle;
     const auto &dimensions = bundle.cohomology.GetDimensions();
     for (uint64_t dimension : dimensions)
+    {
+        if (dimension == CRationals::chargesAreTooLarge) throw TooLarge("The charges are too large for the calculation for general equations.");
         if (dimension > maxRows)
             throw TooLarge("The calculation for general equations needs a line bundle with a cohomology group of dimension " +
-                           to_string(dimension) + ". The limit is " + to_string(maxRows) + ".");
+                           (dimension == UINT64_MAX ? "2^64 or more" : to_string(dimension)) + ". The limit is " + to_string(maxRows) + ".");
+    }
 
     i32vec64 divisor;
     divisor.Clear();
@@ -166,6 +169,8 @@ size_t CGeneric::AddRandomPolynomial(const Charges &charges)
     Polynomial polynomial;
     for (const auto &monomial : List(charges).monomials)
         if (!monomial.support) polynomial.push_back(Term{monomial.exponents, monomial.hash, Random()});
+    // Two exponents take as much memory as another number, and each list some more.
+    CountNumbers(inPolynomials, polynomial.size() * (8 + id.GetNumCoordinates() / 2));
     polynomials.push_back(polynomial);
     return polynomials.size() - 1;
 }
@@ -965,7 +970,7 @@ vector<uint64_t> CGeneric::Dimensions(CInternalData::BundleType type, size_t pow
     {
         CONSOLE_MSG_OUT("Computing the maps for random equations modulo " << p << "...");
         prime = random = p;
-        stored = 0;
+        stored = inPolynomials = 0;
         polynomials.clear();
         splittings.clear();
         restrictions.clear();

@@ -913,7 +913,7 @@ ambientcohom O(0,0,0);
         source = self.projective_spaces(10) + f"monad [(-300),{','.join(['(1)'] * 14)}],[(300)],0;\n"
         before, after = self.bundles(source, "Monad", "Monad generic")
         self.assertEqual(after[:3], before)
-        self.assertRegex(after[3], "^The numbers are too large for the calculation for general equations: ")
+        self.assertRegex(after[3], "a line bundle with a cohomology group of dimension .* The limit is 50000.")
         for source, request, note in (
             (self.projective_spaces(4) + "subvariety [(40)];\n", "EndTangent", "a line bundle with a cohomology group of dimension 135751"),
             (self.projective_spaces(2) + f"monad [{','.join(['(1)'] * 230)}],[(5)],0;\n", "EndMonad", "The bundle has too many parts"),
@@ -922,12 +922,12 @@ ambientcohom O(0,0,0);
                 self.assertIn(note, self.bundles(source, request + " generic")[0][3])
 
     def test_checks_of_a_monad_that_overflow(self):
-        # Twenty polynomials always have a common zero on this space.
-        source = self.projective_spaces(34) + f"monad [{','.join(['(-20)'] * 20)}],[(15)],0;\n"
-        result = subprocess.run([str(EXE), "--integrated", "--in=" + source + "cohom Monad;"], capture_output=True, encoding="utf-8", timeout=300)
-        self.assertIn('{},"This assumes that the bundle exists, which was not completely checked"}', result.stdout)
-        self.assertRegex(result.stderr, "did not check that the map to the line bundles of the second list .* because the dimensions for O")
-        self.assertRegex(result.stderr, "did not check the exterior powers of the monad, because the dimensions for O")
+        # With 400 and 1200 instead, the check finds that there is no such bundle.
+        source = self.projective_spaces(1, 1, 1, 1, 1)
+        source += "monad [" + ",".join(["(500,500,500,500,500)"] * 6) + "],[(1500,1500,1500,1500,1500)],1;\n"
+        self.assertRegex(self.bundles(source, "Monad")[0][1][1], "The exact sequences have no solution.")
+        self.assertRegex(self.warnings(source + "cohom Monad;"), "did not check the exterior powers of the monad, because the .* too large.")
+        self.assertRegex(self.bundles(source.replace("1500", "1200").replace("500", "400"), "Monad")[0][1][1], "The Euler characteristic of its exterior power 4 would")
 
     def test_simple_bundles(self):
         # The tangent bundle of a product is not simple, which only the calculation notices.
@@ -1330,6 +1330,22 @@ ambientcohom O(0,0,0);
         source += "srideal [a*b*c,d*e]; subvariety [(3,1)];\n"
         self.assertEqual(self.bundles(source, "Tangent(0,2)")[0][1:],
                          [["a1", "a2", "-12-a1+a2"], [["a1", "0", "23"], ["a2", "12", "36"]]])
+
+    def test_numbers_beyond_64_bits_in_single_places(self):
+        # Every Hodge number of this curve fits in 64 bits, but the Euler characteristic does not.
+        source = "".join(f"vertex {v} | GLSM: ({q});" for v, q in zip("abxyz", ("1,0", "1,0", "0,1", "0,1", "-6,1")))
+        source += "srideal [a*b,x*y*z]; subvariety [(0,971000),(0,971000)]; cohom HodgeDiamond; cohom O(0,2);"
+        output = self.compute(source, "--nomonomfile", "--hideinput").stdout
+        self.assertIn("        1  5492985066113000001\n        5492985066113000001  1\n        Euler characteristic exceeds the 64-bit range", output)
+        self.assertIn("dim H^i(S; O(0,2)) = (30, 5492973752021000030)", output)
+        # The determinant of this bundle is O(2147483647), whose dual with --checkserre does not fit in 32 bits.
+        source = self.projective_spaces(1) + f"monad [{'(1048576),' * 2047}(1048575)],[],0;\n"
+        sections = 2047 * 1023 * (2**21 + 1) + 2047 * 2**21
+        self.assertEqual([x[1] for x in self.bundles(source, "O(1)", "Lambda2Monad")], [["2", "0"], [str(sections), "0"]])
+        # Five polynomials have a common zero, although there are too many of them for 64 bits.
+        source = self.projective_spaces(1, 1, 1, 1, 1)
+        source += "monad [" + ",".join(["(-4000,-4000,-4000,-4000,-4000)"] * 5) + "],[(4000,4000,4000,4000,4000)],0;\n"
+        self.assertRegex(self.bundles(source, "Monad")[0][1][1], "No map to the line bundles of the second list has the full rank")
 
     def test_ranges_after_an_overflow(self):
         # The numbers in the simplex method are too large here. The sequences alone give an upper bound.
